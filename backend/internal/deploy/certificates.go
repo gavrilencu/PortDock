@@ -201,7 +201,9 @@ func (e *Engine) SyncCustomCertificates(ctx context.Context) error {
 
 // ---- status per domain ----
 
-// isLocalHost: names Let's Encrypt can never issue for.
+// IsLocalHost: names Let's Encrypt can never issue for.
+func IsLocalHost(h string) bool { return isLocalHost(h) }
+
 func isLocalHost(h string) bool {
 	h = strings.TrimPrefix(h, "*.")
 	return h == "localhost" || strings.HasSuffix(h, ".localhost") || strings.HasSuffix(h, ".local") || strings.HasSuffix(h, ".internal") ||
@@ -412,8 +414,12 @@ func (e *Engine) checkCustomExpiry(ctx context.Context, custom []IssuedCert, now
 // stopped, the stale certificates are removed from acme.json and the proxy is
 // started again (it requests missing certificates on start). Sites on the
 // server are unavailable for a few seconds.
+//
+// A host without a certificate — a new domain, or a proxy that has not stored
+// anything yet, which leaves acme.json empty — has nothing to remove: the
+// proxy is only restarted, which makes it ask for the certificate again.
 func (e *Engine) ForceRenew(ctx context.Context, x executor.Executor, hosts []string) error {
-	raw, err := executor.Output(ctx, x, "cat "+q(e.acmePath()))
+	raw, err := executor.Output(ctx, x, "cat "+q(e.acmePath())+" 2>/dev/null || true")
 	if err != nil {
 		return fmt.Errorf("read acme.json: %w", err)
 	}
@@ -422,6 +428,9 @@ func (e *Engine) ForceRenew(ctx context.Context, x executor.Executor, hosts []st
 		return err
 	}
 	if removed == 0 {
+		if _, err := executor.Output(ctx, x, "docker restart -t 10 "+proxy.ContainerName); err != nil {
+			return fmt.Errorf("restart proxy: %w", err)
+		}
 		return nil
 	}
 	if _, err := executor.Output(ctx, x, "docker stop -t 10 "+proxy.ContainerName); err != nil {
@@ -439,6 +448,9 @@ func (e *Engine) ForceRenew(ctx context.Context, x executor.Executor, hosts []st
 
 // RemoveFromACME drops the certificates covering any of hosts, preserving everything else.
 func RemoveFromACME(raw []byte, hosts []string) ([]byte, int, error) {
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return raw, 0, nil // the proxy has not stored anything yet
+	}
 	var doc map[string]map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return nil, 0, fmt.Errorf("acme.json: %w", err)

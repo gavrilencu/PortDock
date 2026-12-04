@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/portdock/portdock/internal/deploy"
 	"github.com/portdock/portdock/internal/store"
 )
 
@@ -108,7 +109,6 @@ func (s *Server) renewDomainCertificate(w http.ResponseWriter, r *http.Request) 
 	if time.Since(last) < 10*time.Minute {
 		return errStatus(429, "a renewal for %s was started %s ago; wait a few minutes", d.Host, time.Since(last).Round(time.Second))
 	}
-	_ = s.db.SetSetting(ctx, "cert_renew:"+d.Host, store.Now())
 	var errs []error
 	cluster := false
 	for _, sid := range s.engine.AppServerIDs(ctx, app) {
@@ -118,9 +118,18 @@ func (s *Server) renewDomainCertificate(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		cluster = cluster || srv.IsKubernetes()
+		if !srv.IsKubernetes() && deploy.IsLocalHost(d.Host) && d.CertMode != "dns" {
+			// Restarting the proxy would interrupt every site for nothing.
+			errs = append(errs, fmt.Errorf("%s: public certificate authorities don't issue certificates for local names such as %s; the proxy serves a self-signed certificate", srv.Name, d.Host))
+			continue
+		}
 		if err := s.engine.RenewCertificate(ctx, x, d.Host); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", srv.Name, err))
+			continue
 		}
+		// Only a renewal that started counts towards the limit: a failed
+		// attempt can be repeated right away.
+		_ = s.db.SetSetting(ctx, "cert_renew:"+d.Host, store.Now())
 	}
 	if err := errors.Join(errs...); err != nil {
 		return badRequest("%v", err)
