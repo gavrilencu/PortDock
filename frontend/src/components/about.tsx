@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   Activity,
   ArrowUpCircle,
+  Check,
   CheckCircle2,
   Database,
   ExternalLink,
@@ -17,7 +18,7 @@ import { t, tk } from "../lib/i18n";
 import { DEVELOPER } from "./credits";
 import { LogoMark, useAuthStatus } from "./Layout";
 import { useUpdateInfo } from "./updates";
-import { Badge, Card } from "./ui";
+import { Badge, Card, IconTile } from "./ui";
 
 // Everything PortDock can do, in a few words per line.
 const features: { icon: ReactNode; title: string; items: string[] }[] = [
@@ -119,14 +120,14 @@ export function AboutPage() {
   const version = status?.version ?? "";
   const repo = status?.repo ? `https://github.com/${status.repo}` : "";
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card>
-        <div className="flex flex-wrap items-start gap-4 p-5">
-          <LogoMark className="size-12 rounded-xl" />
+        <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:gap-5 sm:p-6">
+          <LogoMark className="size-14 shrink-0 rounded-2xl shadow-card" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg font-semibold tracking-[-0.01em]">PortDock</h2>
-              {version && <Badge>{version}</Badge>}
+              <h2 className="mr-1 text-xl font-semibold leading-7 tracking-[-0.02em]">PortDock</h2>
+              {version && <Badge className="tabular">{version}</Badge>}
               {update?.update_available && update.latest ? (
                 <Badge tone="info">
                   <ArrowUpCircle /> {t("Update available: {version}", { version: update.latest.tag })}
@@ -139,44 +140,45 @@ export function AboutPage() {
               <Badge tone="accent">{t("Free and open source")}</Badge>
               <Badge>Apache-2.0</Badge>
             </div>
-            <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-muted">
+            <p className="mt-3 max-w-3xl text-[13px] leading-relaxed text-muted sm:text-sm">
               {t("A self-hosted platform for deploying and running applications, databases and services on your own servers — like Heroku or Vercel, on your infrastructure.")}
             </p>
-            <p className="mt-1.5 text-[13px] text-subtle">
+            <p className="mt-2 text-xs text-subtle">
               {t("Developed by {name}", { name: DEVELOPER })} · © {new Date().getFullYear()}
             </p>
-            {repo && (
-              <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-                <a href={repo} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium hover:underline">
-                  GitHub <ExternalLink className="size-3.5 text-faint" />
-                </a>
-                <a href={`${repo}/releases`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium hover:underline">
-                  {t("Releases")} <ExternalLink className="size-3.5 text-faint" />
-                </a>
-                <a href={`${repo}/issues`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium hover:underline">
-                  {t("Report a problem")} <ExternalLink className="size-3.5 text-faint" />
-                </a>
-              </div>
-            )}
           </div>
         </div>
+        {repo && (
+          <div className="grid border-t border-border sm:grid-cols-3 sm:divide-x sm:divide-border max-sm:divide-y max-sm:divide-border">
+            {[
+              { href: repo, label: "GitHub" },
+              { href: `${repo}/releases`, label: t("Releases") },
+              { href: `${repo}/issues`, label: t("Report a problem") },
+            ].map((l) => (
+              <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="group flex min-h-11 items-center justify-between gap-2 px-4 py-2.5 text-[13px] font-medium transition-colors hover:bg-surface-2/60 hover:text-accent sm:px-5">
+                <span className="min-w-0 truncate">{l.label}</span>
+                <ExternalLink className="size-3.5 shrink-0 text-faint transition-colors group-hover:text-accent" />
+              </a>
+            ))}
+          </div>
+        )}
       </Card>
 
       <div>
-        <h3 className="mb-3 text-sm font-semibold">{t("What PortDock can do")}</h3>
+        <h3 className="mb-3 text-[15px] font-semibold tracking-[-0.01em] sm:mb-4">{t("What PortDock can do")}</h3>
         <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {features.map((f) => (
             <Card key={f.title}>
-              <div className="p-4">
-                <div className="mb-2.5 flex items-center gap-2 text-[13px] font-semibold [&_svg]:size-4 [&_svg]:text-accent">
-                  {f.icon}
-                  {t(f.title)}
+              <div className="p-4 sm:p-5">
+                <div className="mb-3.5 flex items-center gap-3">
+                  <IconTile size="sm">{f.icon}</IconTile>
+                  <span className="text-[13px] font-semibold">{t(f.title)}</span>
                 </div>
-                <ul className="space-y-1.5 text-[13px] leading-snug text-muted">
+                <ul className="space-y-2 text-[13px] leading-relaxed text-muted">
                   {f.items.map((item) => (
-                    <li key={item} className="flex gap-2">
-                      <span className="mt-[7px] size-1 shrink-0 rounded-full bg-faint" />
-                      {t(item)}
+                    <li key={item} className="flex gap-2.5">
+                      <Check className="mt-[3px] size-3.5 shrink-0 text-accent" />
+                      <span className="min-w-0">{t(item)}</span>
                     </li>
                   ))}
                 </ul>

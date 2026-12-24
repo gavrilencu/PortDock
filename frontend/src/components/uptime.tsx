@@ -14,7 +14,7 @@ export function uptimeText(u: number | null | undefined) {
 }
 
 export function uptimeTone(u: number | null | undefined) {
-  if (u === null || u === undefined) return "bg-border";
+  if (u === null || u === undefined) return "bg-border-strong/60";
   if (u >= 99.9) return "bg-success";
   if (u >= 99) return "bg-success/60";
   if (u >= 95) return "bg-warning";
@@ -24,11 +24,11 @@ export function uptimeTone(u: number | null | undefined) {
 /** 90 thin bars, one per day, colored by uptime. */
 export function UptimeBars({ days, className }: { days: UptimeDay[]; className?: string }) {
   return (
-    <div className={cn("flex h-8 items-stretch gap-[2px]", className)}>
+    <div className={cn("flex h-8 items-stretch gap-px sm:h-9 sm:gap-[2px]", className)}>
       {days.map((d) => (
         <div
           key={d.day}
-          className={cn("min-w-[2px] flex-1 rounded-[2px] transition-opacity hover:opacity-70", uptimeTone(d.uptime))}
+          className={cn("min-w-px flex-1 rounded-full transition-opacity hover:opacity-70", uptimeTone(d.uptime))}
           title={`${new Date(d.day + "T12:00:00Z").toLocaleDateString(intlLocale(), { day: "numeric", month: "short", year: "numeric" })} · ${d.uptime === null ? t("No data") : uptimeText(d.uptime)}`}
         />
       ))}
@@ -41,14 +41,14 @@ export function ResponseBars({ checks, slots, className }: { checks: { ok: boole
   const maxMs = Math.max(100, ...checks.map((c) => c.response_ms));
   const empty = Math.max(0, (slots ?? 0) - checks.length);
   return (
-    <div className={cn("flex h-8 items-end gap-[2px]", className)}>
+    <div className={cn("flex h-8 items-end gap-px sm:gap-[2px]", className)}>
       {Array.from({ length: empty }).map((_, i) => (
-        <div key={`e${i}`} className="h-[8%] min-w-[2px] flex-1 rounded-t-[1px] bg-border" />
+        <div key={`e${i}`} className="h-[8%] min-w-px flex-1 rounded-t-sm bg-border-strong/60" />
       ))}
       {checks.map((c, i) => (
         <div
           key={i}
-          className={cn("min-w-[2px] flex-1 rounded-t-[1px]", c.ok ? "bg-success/70" : "bg-danger")}
+          className={cn("min-w-px flex-1 rounded-t-sm", c.ok ? "bg-success/70" : "bg-danger")}
           style={{ height: c.ok ? `${Math.max(8, (c.response_ms / maxMs) * 100)}%` : "100%" }}
           title={`${new Date(c.created_at).toLocaleString(intlLocale())} · ${c.ok ? `${c.response_ms} ms` : t("Failed")}`}
         />

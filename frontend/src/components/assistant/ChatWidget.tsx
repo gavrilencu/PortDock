@@ -4,13 +4,13 @@
 // conversation and a reply that is still streaming.
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowLeft, ArrowUp, Ban, Check, CircleAlert, History, Maximize2, MessageSquare, MessagesSquare, Minimize2, Minus, Plus, RotateCcw, ShieldCheck, Sparkles, Square, SquarePen, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Ban, Check, CircleAlert, History, Maximize2, MessageSquare, MessagesSquare, Minimize2, Minus, Plus, RotateCcw, ShieldCheck, Sparkles, Square, SquarePen, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "../../lib/api";
 import { intlLocale, t, tk, tMaybe, tx } from "../../lib/i18n";
 import type { ChatConversation, ChatMessage, ChatStatus, ChatStep, ChatStepStatus } from "../../lib/types";
 import { cn, timeAgo } from "../../lib/utils";
-import { Button, Empty, ErrorBox, Skeleton, Spinner, useConfirm } from "../ui";
+import { Button, Empty, ErrorBox, IconTile, Skeleton, Spinner, useConfirm } from "../ui";
 import { CopyIconButton, Markdown } from "./Markdown";
 
 const STORE = "portdock.assistant.";
@@ -594,10 +594,11 @@ function Assistant({ model, tools, actions }: { model: string; tools: boolean; a
         }}
         title={t("AI assistant")}
         aria-label={t("AI assistant")}
-        className="fixed bottom-5 right-5 z-40 flex size-12 items-center justify-center rounded-full bg-inverse text-inverse-fg shadow-pop transition-[scale,opacity] hover:scale-105 hover:opacity-95 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] active:scale-95"
+        // On phones it sits above the bottom navigation (56px plus the home indicator).
+        className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-4 z-40 flex size-12 items-center justify-center rounded-full bg-accent text-accent-fg shadow-pop ring-1 ring-inset ring-white/15 transition-[scale,background] hover:scale-105 hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] active:scale-95 md:bottom-5 md:right-5 md:size-[52px]"
       >
-        <Sparkles className="size-5" />
-        {(streaming || unread) && <span className={cn("absolute right-0 top-0 size-3.5 rounded-full border-2 border-canvas", streaming ? "pulse-dot bg-info text-info" : "bg-accent")} />}
+        <Sparkles className="size-5 md:size-[22px]" />
+        {(streaming || unread) && <span className={cn("absolute right-0 top-0 size-3.5 rounded-full border-2 border-canvas", streaming ? "pulse-dot bg-warning text-warning" : "bg-danger")} />}
       </button>
     );
 
@@ -615,19 +616,21 @@ function Assistant({ model, tools, actions }: { model: string; tools: boolean; a
           minimize();
         }
       }}
+      // A full-screen sheet on phones (over the bottom navigation), a floating panel from sm up.
       className={cn(
-        "animate-pop fixed bottom-5 right-5 z-40 flex max-h-[calc(100vh-6rem)] max-w-[calc(100vw-2.5rem)] origin-bottom-right flex-col overflow-hidden rounded-xl border border-border bg-surface shadow-pop transition-[width,height] duration-200",
-        expanded ? "h-[80vh] w-[760px]" : "h-[620px] w-[400px]",
+        "animate-sheet fixed inset-0 z-40 flex flex-col overflow-hidden bg-surface",
+        "sm:inset-auto sm:bottom-20 sm:right-5 sm:max-h-[calc(100dvh-6.5rem)] sm:max-w-[calc(100vw-2.5rem)] sm:origin-bottom-right sm:rounded-2xl sm:border sm:border-border sm:shadow-pop sm:transition-[width,height] sm:duration-200 md:bottom-5 md:max-h-[calc(100dvh-6rem)]",
+        expanded ? "sm:h-[82vh] sm:w-[780px]" : "sm:h-[640px] sm:w-[420px]",
       )}
     >
-      <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-border pl-3.5 pr-2">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-inverse text-inverse-fg">
-          <Sparkles className="size-3.5" />
-        </span>
+      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border pl-4 pr-2">
+        <IconTile size="sm">
+          <Sparkles />
+        </IconTile>
         <div className="min-w-0 flex-1 leading-tight">
-          <div className="truncate text-[13px] font-semibold tracking-[-0.01em]">{t("PortDock Assistant")}</div>
+          <div className="truncate text-sm font-semibold tracking-[-0.01em]">{t("PortDock Assistant")}</div>
           {model && (
-            <div className="truncate font-mono text-2xs text-subtle" title={model}>
+            <div className="mt-0.5 truncate font-mono text-2xs text-subtle" title={model}>
               {model}
             </div>
           )}
@@ -642,8 +645,10 @@ function Assistant({ model, tools, actions }: { model: string; tools: boolean; a
           <IconButton className="hidden sm:flex" title={expanded ? t("Shrink") : t("Expand")} pressed={expanded} onClick={() => setExpanded(!expanded)}>
             {expanded ? <Minimize2 /> : <Maximize2 />}
           </IconButton>
+          {/* The sheet of a phone closes with a cross; the floating panel minimizes. */}
           <IconButton title={t("Minimize")} onClick={minimize}>
-            <Minus />
+            <X className="!size-5 sm:hidden" />
+            <Minus className="hidden sm:block" />
           </IconButton>
         </div>
       </div>
@@ -652,38 +657,40 @@ function Assistant({ model, tools, actions }: { model: string; tools: boolean; a
         <Conversations activeId={activeId} busy={streaming} onOpen={openConversation} onNew={newChat} onBack={() => setView("chat")} onDeleted={onDeleted} />
       ) : (
         <>
-          <div className="relative min-h-0 flex-1">
-            <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto px-4 py-4">
-              {loadError ? (
-                <div className="space-y-3">
-                  <ErrorBox error={loadError} title={t("The conversation could not be loaded")} />
-                  <Button size="sm" icon={<RotateCcw />} onClick={() => setReloadKey((k) => k + 1)}>
-                    {t("Try again")}
-                  </Button>
-                </div>
-              ) : loading ? (
-                <MessagesSkeleton />
-              ) : messages.length === 0 && !streaming ? (
-                <Welcome
-                  tools={tools}
-                  onPick={(q) => {
-                    focusRef.current = "input";
-                    send(q);
-                  }}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {messages.map((m) => (
-                    <MessageItem key={m.id} m={m} onRetry={!streaming && (m.failed || (m === last && m.error)) ? onRetry : undefined} onDecide={decide} busyAction={busyAction} canDecide={!streaming} />
-                  ))}
-                  {stream !== null && (
-                    <div className="min-w-0">
-                      <Steps steps={liveSteps} notice={liveNotice} canDecide={false} busyAction={null} />
-                      {stream.trim() ? <Markdown text={stream} /> : <TypingDots />}
-                    </div>
-                  )}
-                </div>
-              )}
+          <div className="relative min-h-0 flex-1 bg-canvas/50">
+            <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain px-4 py-5 sm:px-5">
+              <div className="mx-auto flex min-h-full w-full max-w-[720px] flex-col">
+                {loadError ? (
+                  <div className="space-y-3">
+                    <ErrorBox error={loadError} title={t("The conversation could not be loaded")} />
+                    <Button icon={<RotateCcw />} onClick={() => setReloadKey((k) => k + 1)}>
+                      {t("Try again")}
+                    </Button>
+                  </div>
+                ) : loading ? (
+                  <MessagesSkeleton />
+                ) : messages.length === 0 && !streaming ? (
+                  <Welcome
+                    tools={tools}
+                    onPick={(q) => {
+                      focusRef.current = "input";
+                      send(q);
+                    }}
+                  />
+                ) : (
+                  <div className="space-y-5">
+                    {messages.map((m) => (
+                      <MessageItem key={m.id} m={m} onRetry={!streaming && (m.failed || (m === last && m.error)) ? onRetry : undefined} onDecide={decide} busyAction={busyAction} canDecide={!streaming} />
+                    ))}
+                    {stream !== null && (
+                      <div className="min-w-0">
+                        <Steps steps={liveSteps} notice={liveNotice} canDecide={false} busyAction={null} />
+                        {stream.trim() ? <Markdown text={stream} /> : <TypingDots />}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             {!atBottom && !loading && (messages.length > 0 || streaming) && (
               <button
@@ -691,65 +698,68 @@ function Assistant({ model, tools, actions }: { model: string; tools: boolean; a
                 onClick={jumpToLatest}
                 title={t("Scroll to the latest message")}
                 aria-label={t("Scroll to the latest message")}
-                className="animate-pop absolute bottom-3 left-1/2 flex size-8 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-pop transition-colors hover:text-fg"
+                className="animate-pop absolute bottom-3 left-1/2 flex size-9 -translate-x-1/2 items-center justify-center rounded-full border border-border bg-surface text-muted shadow-pop transition-colors hover:border-accent/40 hover:text-accent"
               >
                 <ArrowDown className="size-4" />
               </button>
             )}
           </div>
 
-          <div className="shrink-0 border-t border-border px-3 pb-2 pt-3">
-            {nearLimit && (
-              <div className={cn("tabular mb-1.5 px-1 text-right text-2xs", draft.length >= MAX_CHARS ? "text-danger" : "text-warning")}>
-                {fmt(draft.length)} / {fmt(MAX_CHARS)}
+          <div className="pb-safe shrink-0 border-t border-border bg-surface">
+            <div className="mx-auto w-full max-w-[760px] px-3 pb-2.5 pt-3 sm:px-4">
+              {nearLimit && (
+                <div className={cn("tabular mb-1.5 px-1 text-right text-2xs", draft.length >= MAX_CHARS ? "text-danger" : "text-warning")}>
+                  {fmt(draft.length)} / {fmt(MAX_CHARS)}
+                </div>
+              )}
+              <div className="flex items-end gap-2 rounded-2xl border border-border-strong/70 bg-surface p-1.5 pl-3.5 shadow-xs transition-[border,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-[var(--ring)]">
+                {/* 16px on phones: iOS zooms the page into smaller fields. */}
+                <textarea
+                  ref={inputRef}
+                  rows={1}
+                  value={draft}
+                  maxLength={MAX_CHARS}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={onComposerKey}
+                  placeholder={t("Ask a question…")}
+                  aria-label={t("Message to the assistant")}
+                  className="block min-h-10 flex-1 resize-none bg-transparent py-2 text-base leading-6 text-fg placeholder:text-faint focus:outline-none sm:py-2.5 sm:text-[13px] sm:leading-5"
+                />
+                {streaming ? (
+                  <button
+                    type="button"
+                    onClick={stop}
+                    title={t("Stop")}
+                    aria-label={t("Stop")}
+                    className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border-strong bg-surface-2 text-fg transition-colors hover:bg-surface-3 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
+                  >
+                    <Square className="size-3.5 fill-current" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={submit}
+                    disabled={!canSend || !draft.trim()}
+                    title={t("Send")}
+                    aria-label={t("Send")}
+                    className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-fg shadow-xs transition-[background,scale,opacity] hover:bg-accent-strong focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] active:scale-95 disabled:cursor-not-allowed disabled:bg-surface-3 disabled:text-faint disabled:shadow-none"
+                  >
+                    <ArrowUp className="size-5" />
+                  </button>
+                )}
               </div>
-            )}
-            <div className="flex items-end gap-2 rounded-xl border border-border bg-surface p-1.5 pl-3 shadow-xs transition-[border,box-shadow] focus-within:border-accent focus-within:ring-[3px] focus-within:ring-[var(--ring)]">
-              <textarea
-                ref={inputRef}
-                rows={1}
-                value={draft}
-                maxLength={MAX_CHARS}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={onComposerKey}
-                placeholder={t("Ask a question…")}
-                aria-label={t("Message to the assistant")}
-                className="block min-h-8 flex-1 resize-none bg-transparent py-1.5 text-[13px] leading-5 text-fg placeholder:text-faint focus:outline-none"
-              />
-              {streaming ? (
-                <button
-                  type="button"
-                  onClick={stop}
-                  title={t("Stop")}
-                  aria-label={t("Stop")}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg transition-colors hover:border-border-strong hover:bg-surface-3"
-                >
-                  <Square className="size-3 fill-current" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={submit}
-                  disabled={!canSend || !draft.trim()}
-                  title={t("Send")}
-                  aria-label={t("Send")}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-inverse text-inverse-fg transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-30"
-                >
-                  <ArrowUp className="size-4" />
-                </button>
-              )}
+              <p className="mt-2 px-1 text-center text-2xs leading-4 text-faint">
+                {model ? tx("Replies are generated by {model} via OpenRouter and can be wrong.", { model: <span className="font-mono">{model}</span> }) : t("Replies are generated via OpenRouter and can be wrong.")}
+                {tools && (
+                  <>
+                    {" "}
+                    {actions
+                      ? t("It reads your platform with your permissions; actions run only after you confirm them, and it can never delete anything.")
+                      : t("It reads your platform with your permissions and cannot change anything.")}
+                  </>
+                )}
+              </p>
             </div>
-            <p className="mt-2 px-1 text-center text-2xs leading-4 text-faint">
-              {model ? tx("Replies are generated by {model} via OpenRouter and can be wrong.", { model: <span className="font-mono">{model}</span> }) : t("Replies are generated via OpenRouter and can be wrong.")}
-              {tools && (
-                <>
-                  {" "}
-                  {actions
-                    ? t("It reads your platform with your permissions; actions run only after you confirm them, and it can never delete anything.")
-                    : t("It reads your platform with your permissions and cannot change anything.")}
-                </>
-              )}
-            </p>
           </div>
         </>
       )}
@@ -767,8 +777,8 @@ function IconButton({ title, onClick, pressed, disabled, className, children }: 
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "flex size-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle [&_svg]:size-4",
-        pressed && "bg-surface-2 text-fg",
+        "flex size-9 items-center justify-center rounded-lg text-subtle transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-subtle sm:size-8 [&_svg]:size-4",
+        pressed && "bg-accent-soft text-accent hover:bg-accent-soft hover:text-accent",
         className,
       )}
     >
@@ -779,26 +789,27 @@ function IconButton({ title, onClick, pressed, disabled, className, children }: 
 
 function Welcome({ tools, onPick }: { tools: boolean; onPick: (question: string) => void }) {
   return (
-    <div className="flex min-h-full flex-col justify-center py-2">
-      <div className="mb-5 text-center">
-        <span className="mx-auto mb-3 flex size-11 items-center justify-center rounded-xl border border-border bg-surface-2 text-accent shadow-xs">
-          <Sparkles className="size-5" />
-        </span>
-        <div className="text-sm font-semibold">{t("How can I help?")}</div>
-        <p className="mx-auto mt-1 max-w-72 text-[13px] leading-relaxed text-subtle">
+    <div className="flex flex-1 flex-col justify-center py-2">
+      <div className="mb-6 flex flex-col items-center text-center">
+        <IconTile size="lg" className="mb-4">
+          <Sparkles />
+        </IconTile>
+        <div className="text-base font-semibold tracking-[-0.01em]">{t("How can I help?")}</div>
+        <p className="mt-1.5 max-w-80 text-[13px] leading-relaxed text-subtle">
           {tools ? t("Ask about your applications, containers, deployments or domains — the assistant can look at them for you.") : t("Ask anything about your applications, deployments, domains or PortDock itself.")}
         </p>
       </div>
-      <div className="space-y-2">
+      <div className="mx-auto w-full max-w-md space-y-2">
         {(tools ? SUGGESTIONS_TOOLS : SUGGESTIONS).map((s) => (
           <button
             key={s}
             type="button"
             onClick={() => onPick(t(s))}
-            className="flex w-full items-center gap-2.5 rounded-lg border border-border bg-surface px-3 py-2.5 text-left text-[13px] text-muted shadow-xs transition-colors hover:border-border-strong hover:bg-surface-2 hover:text-fg"
+            className="group/s flex min-h-11 w-full items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-left text-[13px] leading-snug text-muted shadow-xs transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-fg focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
           >
-            <MessageSquare className="size-3.5 shrink-0 text-faint" />
-            {t(s)}
+            <MessageSquare className="size-4 shrink-0 text-faint transition-colors group-hover/s:text-accent" />
+            <span className="min-w-0 flex-1">{t(s)}</span>
+            <ArrowUp className="size-3.5 shrink-0 rotate-45 text-faint opacity-0 transition-opacity group-hover/s:opacity-100" />
           </button>
         ))}
       </div>
@@ -808,9 +819,9 @@ function Welcome({ tools, onPick }: { tools: boolean; onPick: (question: string)
 
 function TypingDots() {
   return (
-    <div className="flex h-6 items-center gap-1" role="status" aria-label={t("The assistant is typing…")}>
+    <div className="inline-flex h-9 items-center gap-1 rounded-2xl rounded-bl-md border border-border bg-surface px-3.5 shadow-xs" role="status" aria-label={t("The assistant is typing…")}>
       {[0, 1, 2].map((i) => (
-        <span key={i} className="typing-dot size-1.5 rounded-full bg-subtle" style={{ animationDelay: `${i * 160}ms` }} />
+        <span key={i} className="typing-dot size-1.5 rounded-full bg-accent" style={{ animationDelay: `${i * 160}ms` }} />
       ))}
     </div>
   );
@@ -818,15 +829,15 @@ function TypingDots() {
 
 function MessagesSkeleton() {
   return (
-    <div className="space-y-5" aria-busy>
-      <Skeleton className="ml-auto h-9 w-2/3 rounded-2xl" />
-      <div className="space-y-2">
+    <div className="space-y-6" aria-busy>
+      <Skeleton className="ml-auto h-10 w-2/3 rounded-2xl" />
+      <div className="space-y-2.5">
         <Skeleton className="h-3.5 w-full" />
         <Skeleton className="h-3.5 w-5/6" />
         <Skeleton className="h-3.5 w-3/5" />
       </div>
-      <Skeleton className="ml-auto h-9 w-1/2 rounded-2xl" />
-      <div className="space-y-2">
+      <Skeleton className="ml-auto h-10 w-1/2 rounded-2xl" />
+      <div className="space-y-2.5">
         <Skeleton className="h-3.5 w-full" />
         <Skeleton className="h-3.5 w-2/3" />
       </div>
@@ -841,51 +852,92 @@ type Decide = (step: ChatStep, verb: "confirm" | "cancel") => void;
 /** The tools a reply used and the actions it proposed, with their outcome. */
 function Steps({ steps, notice, canDecide, busyAction, onDecide }: { steps: ChatStep[]; notice?: string | null; canDecide: boolean; busyAction: string | null; onDecide?: Decide }) {
   if (!steps.length && !notice) return null;
+  // Tool calls that follow each other share one card; an action to confirm gets its own.
+  const groups: (ChatStep | ChatStep[])[] = [];
+  for (const s of steps) {
+    const prev = groups[groups.length - 1];
+    if (s.action_id || s.status === "pending") groups.push(s);
+    else if (Array.isArray(prev)) prev.push(s);
+    else groups.push([s]);
+  }
   return (
-    <div className="mb-2 space-y-1">
+    <div className="mb-3 space-y-2">
       {notice && (
-        <div className="flex items-start gap-2 rounded-lg border border-border bg-surface-2/60 px-2.5 py-1.5 text-xs leading-relaxed text-muted">
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          <span className="[overflow-wrap:anywhere]">{tMaybe(notice)}</span>
+        <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-2/70 px-3 py-2.5 text-xs leading-relaxed text-muted">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0 text-subtle" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{tMaybe(notice)}</span>
         </div>
       )}
-      {steps.map((s) => (
-        <StepRow key={s.action_id || s.id} s={s} canDecide={canDecide} busy={!!s.action_id && busyAction === s.action_id} onDecide={onDecide} />
-      ))}
+      {groups.map((g) =>
+        Array.isArray(g) ? (
+          <div key={g[0].id} className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface shadow-xs">
+            {g.map((s) => (
+              <ToolRow key={s.id} s={s} />
+            ))}
+          </div>
+        ) : (
+          <ActionCard key={g.action_id || g.id} s={g} canDecide={canDecide} busy={!!g.action_id && busyAction === g.action_id} onDecide={onDecide} />
+        ),
+      )}
     </div>
   );
 }
 
-function StepRow({ s, canDecide, busy, onDecide }: { s: ChatStep; canDecide: boolean; busy: boolean; onDecide?: Decide }) {
+/** How a step looks for its status: the tone, its text color and the icon. */
+function stepLook(s: ChatStep) {
   const pending = s.status === "pending";
   const bad = s.status === "error" || s.status === "failed";
   const good = s.status === "done" || s.status === "confirmed";
-  const tone = bad ? "text-danger" : good ? "text-success" : pending ? "text-info" : "text-subtle";
+  const tone = bad ? ("danger" as const) : good ? ("success" as const) : pending ? ("info" as const) : ("neutral" as const);
+  const text = bad ? "text-danger" : good ? "text-success" : pending ? "text-info" : "text-subtle";
   const icon = s.status === "running" ? <Spinner className="size-3.5" /> : good ? <Check className="size-3.5" /> : bad ? <CircleAlert className="size-3.5" /> : pending ? <ShieldCheck className="size-3.5" /> : <Ban className="size-3.5" />;
   const detail = s.detail && s.status !== "done" ? (s.detail.length > 300 ? `${s.detail.slice(0, 300)}…` : s.detail) : "";
+  return { pending, tone, text, icon, detail };
+}
+
+/** A tool the assistant used: one line of the card of tool calls. */
+function ToolRow({ s }: { s: ChatStep }) {
+  const { text, icon, detail } = stepLook(s);
   return (
-    <div className={cn("rounded-lg border px-2.5 py-1.5 text-xs", pending ? "border-info/30 bg-info-soft" : "border-border bg-surface-2/60")}>
-      <div className="flex items-start gap-2">
-        <span className={cn("mt-0.5 shrink-0", tone)}>{icon}</span>
+    <div className="flex items-start gap-2.5 px-3 py-2 text-xs leading-5">
+      <span className={cn("flex h-5 shrink-0 items-center", text)}>{icon}</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-3">
+          <span className="min-w-0 font-medium text-fg [overflow-wrap:anywhere]">{stepTitle(s)}</span>
+          <span className={cn("shrink-0 text-2xs leading-5", text)}>{t(STEP_STATUS[s.status] ?? s.status)}</span>
+        </div>
+        {detail && <div className="mt-0.5 font-mono text-2xs leading-4 text-muted [overflow-wrap:anywhere]">{tMaybe(detail)}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** An action the assistant proposed: a card to confirm or cancel, then its outcome. */
+function ActionCard({ s, canDecide, busy, onDecide }: { s: ChatStep; canDecide: boolean; busy: boolean; onDecide?: Decide }) {
+  const { pending, tone, text, icon, detail } = stepLook(s);
+  return (
+    <div className={cn("rounded-xl border p-3 shadow-xs sm:p-3.5", pending ? "border-info/25 bg-info-soft" : "border-border bg-surface")}>
+      <div className="flex items-start gap-3">
+        <IconTile size="sm" tone={tone}>
+          {icon}
+        </IconTile>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <span className="font-medium text-fg [overflow-wrap:anywhere]">{stepTitle(s)}</span>
-            <span className={cn("text-2xs", tone)}>{t(STEP_STATUS[s.status] ?? s.status)}</span>
-          </div>
-          {detail && <div className="mt-0.5 font-mono text-2xs leading-4 text-muted [overflow-wrap:anywhere]">{tMaybe(detail)}</div>}
-          {pending && onDecide && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <Button size="xs" variant="primary" icon={<Check />} loading={busy} disabled={!canDecide} onClick={() => onDecide(s, "confirm")}>
-                {t("Confirm")}
-              </Button>
-              <Button size="xs" variant="ghost" disabled={busy || !canDecide} onClick={() => onDecide(s, "cancel")}>
-                {t("Cancel")}
-              </Button>
-              {!canDecide && <span className="text-2xs text-subtle">{t("Available once the reply is complete")}</span>}
-            </div>
-          )}
+          <div className="text-[13px] font-semibold leading-5 text-fg [overflow-wrap:anywhere]">{stepTitle(s)}</div>
+          <div className={cn("text-xs leading-5", text)}>{t(STEP_STATUS[s.status] ?? s.status)}</div>
+          {detail && <div className="mt-1 font-mono text-2xs leading-4 text-muted [overflow-wrap:anywhere]">{tMaybe(detail)}</div>}
         </div>
       </div>
+      {pending && onDecide && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button variant="primary" className="flex-1 justify-center sm:flex-none" icon={<Check />} loading={busy} disabled={!canDecide} onClick={() => onDecide(s, "confirm")}>
+            {t("Confirm")}
+          </Button>
+          <Button variant="secondary" className="flex-1 justify-center sm:flex-none" disabled={busy || !canDecide} onClick={() => onDecide(s, "cancel")}>
+            {t("Cancel")}
+          </Button>
+          {!canDecide && <span className="w-full text-xs text-subtle sm:w-auto">{t("Available once the reply is complete")}</span>}
+        </div>
+      )}
     </div>
   );
 }
@@ -896,12 +948,12 @@ const MessageItem = memo(function MessageItem({ m, onRetry, onDecide, busyAction
     return (
       <div className="group">
         <div className="flex w-full items-end justify-end gap-1">
-          <div className={cn("mb-0.5 flex shrink-0 items-center", hoverReveal)}>
+          <div className={cn("flex shrink-0 items-center", hoverReveal)}>
             <CopyIconButton value={m.content} />
           </div>
           <div
             className={cn(
-              "min-w-0 max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-inverse px-3.5 py-2 text-[13px] leading-relaxed text-inverse-fg [overflow-wrap:anywhere]",
+              "min-w-0 max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent-soft px-3.5 py-2.5 text-sm leading-relaxed text-fg ring-1 ring-inset ring-accent/20 [overflow-wrap:anywhere] sm:text-[13px]",
               m.failed && "opacity-60",
             )}
             title={time || undefined}
@@ -916,7 +968,7 @@ const MessageItem = memo(function MessageItem({ m, onRetry, onDecide, busyAction
               {t("Not sent: {error}", { error: m.errorText ?? "" })}
             </span>
             {onRetry && (
-              <button type="button" onClick={() => onRetry(m)} className="font-medium underline underline-offset-2 hover:opacity-80">
+              <button type="button" onClick={() => onRetry(m)} className="py-1 font-medium underline underline-offset-2 hover:opacity-80">
                 {t("Try again")}
               </button>
             )}
@@ -929,7 +981,7 @@ const MessageItem = memo(function MessageItem({ m, onRetry, onDecide, busyAction
       <Steps steps={m.meta?.steps ?? []} notice={m.meta?.notice} canDecide={canDecide ?? true} busyAction={busyAction ?? null} onDecide={onDecide} />
       {m.content && <Markdown text={m.content} />}
       {m.error && (
-        <div className={cn("flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger", m.content && "mt-2.5")}>
+        <div className={cn("flex items-start gap-2.5 rounded-xl border border-danger/25 bg-danger-soft px-3 py-2.5 text-xs leading-relaxed text-danger", m.content && "mt-3")}>
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{m.errorText || t("The reply could not be completed.")}</span>
           {onRetry && (
@@ -939,11 +991,11 @@ const MessageItem = memo(function MessageItem({ m, onRetry, onDecide, busyAction
           )}
         </div>
       )}
-      {m.stopped && <div className={cn("text-xs italic text-faint", m.content && "mt-1.5")}>{t("Reply stopped")}</div>}
+      {m.stopped && <div className={cn("text-xs italic text-faint", m.content && "mt-2")}>{t("Reply stopped")}</div>}
       {m.content && (
-        <div className={cn("mt-1 flex h-6 min-w-0 items-center gap-1.5 text-2xs text-faint", hoverReveal)}>
-          <CopyIconButton value={m.content} className="-ml-1" />
-          {time && <span className="shrink-0">{time}</span>}
+        <div className={cn("mt-1 flex h-8 min-w-0 items-center gap-1.5 text-2xs text-faint", hoverReveal)}>
+          <CopyIconButton value={m.content} className="-ml-2" />
+          {time && <span className="tabular shrink-0">{time}</span>}
           {m.model && <span className="truncate font-mono">{m.model}</span>}
         </div>
       )}
@@ -991,67 +1043,70 @@ function Conversations({
   const wait = t("Wait for the reply or stop it first");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border px-2">
-        <button type="button" onClick={onBack} className="flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg">
-          <ArrowLeft className="size-3.5" />
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface-2/50 px-2 sm:px-2.5">
+        <Button variant="ghost" size="sm" icon={<ArrowLeft />} onClick={onBack}>
           {t("Back to chat")}
-        </button>
-        <Button size="xs" icon={<Plus />} disabled={busy} title={busy ? wait : undefined} onClick={onNew}>
+        </Button>
+        <Button variant="primary" size="sm" icon={<Plus />} disabled={busy} title={busy ? wait : undefined} onClick={onNew}>
           {t("New chat")}
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        {list.isLoading ? (
-          <div className="space-y-2 p-1">
-            {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-11 w-full rounded-lg" />
-            ))}
-          </div>
-        ) : list.error ? (
-          <div className="p-1">
-            <ErrorBox error={list.error} />
-          </div>
-        ) : items.length === 0 ? (
-          <div className="p-1">
-            <Empty compact icon={<MessagesSquare />} title={t("No conversations yet")} description={t("Your conversations with the assistant are listed here.")} />
-          </div>
-        ) : (
-          <div className="space-y-0.5">
-            {items.map((c) => {
-              const active = c.id === activeId;
-              const locked = busy && !active;
-              return (
-                <div key={c.id} className={cn("group flex items-center gap-1 rounded-lg pr-1 transition-colors", active ? "bg-surface-2" : "hover:bg-surface-2/60")}>
-                  <button
-                    type="button"
-                    onClick={() => onOpen(c.id)}
-                    disabled={locked}
-                    title={locked ? wait : undefined}
-                    aria-current={active || undefined}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <MessageSquare className={cn("size-3.5 shrink-0", active ? "text-fg" : "text-faint")} />
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-[13px]", active ? "font-semibold" : "font-medium")}>{c.title || t("New conversation")}</span>
-                      <span className="block text-2xs text-subtle">{timeAgo(c.updated_at || c.created_at)}</span>
-                    </span>
-                  </button>
-                  {!(busy && active) && (
+      <div className="pb-safe min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mx-auto w-full max-w-[720px] p-2 sm:p-2.5">
+          {list.isLoading ? (
+            <div className="space-y-2 p-1">
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : list.error ? (
+            <div className="p-1">
+              <ErrorBox error={list.error} />
+            </div>
+          ) : items.length === 0 ? (
+            <div className="p-1">
+              <Empty compact icon={<MessagesSquare />} title={t("No conversations yet")} description={t("Your conversations with the assistant are listed here.")} />
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {items.map((c) => {
+                const active = c.id === activeId;
+                const locked = busy && !active;
+                return (
+                  <div key={c.id} className={cn("group flex items-center gap-1 rounded-xl pr-1.5 ring-1 ring-inset transition-colors", active ? "bg-accent-soft ring-accent/20" : "ring-transparent hover:bg-surface-2/70")}>
                     <button
                       type="button"
-                      onClick={() => remove(c)}
-                      title={t("Delete conversation")}
-                      aria-label={t("Delete conversation")}
-                      className={cn("flex size-7 shrink-0 items-center justify-center rounded-md text-subtle hover:bg-danger-soft hover:text-danger focus-visible:opacity-100", hoverReveal)}
+                      onClick={() => onOpen(c.id)}
+                      disabled={locked}
+                      title={locked ? wait : undefined}
+                      aria-current={active || undefined}
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2.5 text-left focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Trash2 className="size-3.5" />
+                      <IconTile size="sm" tone={active ? "accent" : "neutral"}>
+                        <MessageSquare />
+                      </IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block truncate text-[13px] leading-5", active ? "font-semibold" : "font-medium")}>{c.title || t("New conversation")}</span>
+                        <span className="block text-xs leading-4 text-subtle">{timeAgo(c.updated_at || c.created_at)}</span>
+                      </span>
                     </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                    {!(busy && active) && (
+                      <button
+                        type="button"
+                        onClick={() => remove(c)}
+                        title={t("Delete conversation")}
+                        aria-label={t("Delete conversation")}
+                        className={cn("flex size-8 shrink-0 items-center justify-center rounded-md text-subtle hover:bg-danger-soft hover:text-danger focus-visible:opacity-100", hoverReveal)}
+                      >
+                        <Trash2 className="size-4" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ApplicationDetail, Deployment } from "../lib/types";
 import { t } from "../lib/i18n";
-import { Badge, Button, Field, Input, Select } from "./ui";
+import { Badge, Button, Field, IconTile, Input, Meter, Select } from "./ui";
 
 // Canary deployments: the strategy in the application's settings and the live
 // panel of a deployment.
@@ -93,33 +93,37 @@ export function CanaryPanel({ deployment, canDeploy }: { deployment: Deployment;
   const tone = deployment.canary_status === "rolled_back" ? "danger" : deployment.canary_status === "promoted" ? "success" : "info";
   const label = deployment.canary_status === "rolled_back" ? t("Rolled back") : deployment.canary_status === "promoted" ? t("Promoted") : t("Observing");
   return (
-    <div className="mb-4 rounded-xl border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
-          <Bird className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold">
-            {t("Canary: {n}% of the traffic", { n: info.percent })}
-            <Badge tone={tone}>{label}</Badge>
-            {observing && <span className="text-xs font-normal text-muted">{t("{time} left", { time: remaining(info.ends_at) })}</span>}
+    <div className="rounded-xl border border-border bg-surface p-4 shadow-card sm:p-5">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <IconTile tone={tone}>
+            <Bird />
+          </IconTile>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px] font-semibold leading-5">
+              {t("Canary: {n}% of the traffic", { n: info.percent })}
+              <Badge tone={tone}>{label}</Badge>
+              {observing && <span className="tabular text-xs font-normal text-subtle">{t("{time} left", { time: remaining(info.ends_at) })}</span>}
+            </div>
+            <div className="tabular mt-1.5 text-xs leading-relaxed text-subtle">
+              {t("New version: {requests} responses, {rate}% server errors · current version: {stable}% · threshold {max}%", {
+                requests: info.requests,
+                rate: info.error_rate.toFixed(1),
+                stable: info.stable_rate.toFixed(1),
+                max: info.max_errors,
+              })}
+            </div>
+            {/* The share of server errors of the new version against the threshold that rolls it back. */}
+            <Meter className="mt-2.5 max-w-md" value={info.error_rate} max={info.max_errors} />
+            {info.decision && <div className={`mt-2 text-xs leading-relaxed ${deployment.canary_status === "rolled_back" ? "text-danger" : "text-muted"}`}>{info.decision}</div>}
           </div>
-          <div className="mt-1 text-xs text-muted">
-            {t("New version: {requests} responses, {rate}% server errors · current version: {stable}% · threshold {max}%", {
-              requests: info.requests,
-              rate: info.error_rate.toFixed(1),
-              stable: info.stable_rate.toFixed(1),
-              max: info.max_errors,
-            })}
-          </div>
-          {info.decision && <div className={`mt-1 text-xs ${deployment.canary_status === "rolled_back" ? "text-danger" : "text-muted"}`}>{info.decision}</div>}
         </div>
         {observing && canDeploy && (
-          <div className="flex gap-2">
-            <Button size="sm" icon={<Undo2 className="size-3.5" />} loading={decide.isPending && decide.variables === "rollback"} onClick={() => decide.mutate("rollback")}>
+          <div className="flex shrink-0 gap-2">
+            <Button className="max-sm:h-10 max-sm:flex-1 max-sm:justify-center" icon={<Undo2 />} loading={decide.isPending && decide.variables === "rollback"} onClick={() => decide.mutate("rollback")}>
               {t("Roll back")}
             </Button>
-            <Button size="sm" variant="primary" icon={<Check className="size-3.5" />} loading={decide.isPending && decide.variables === "promote"} onClick={() => decide.mutate("promote")}>
+            <Button variant="primary" className="max-sm:h-10 max-sm:flex-1 max-sm:justify-center" icon={<Check />} loading={decide.isPending && decide.variables === "promote"} onClick={() => decide.mutate("promote")}>
               {t("Promote now")}
             </Button>
           </div>

@@ -63,7 +63,7 @@ export function LineChart({
   series,
   format,
   max,
-  height = 160,
+  height: fixedHeight,
   threshold,
 }: {
   times: number[];
@@ -76,7 +76,9 @@ export function LineChart({
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const gid = useId().replace(/:/g, "");
-  const padL = 44,
+  // Without a given height the chart follows its width: lower on a phone, taller in a wide column.
+  const height = fixedHeight ?? (width ? Math.round(Math.min(210, Math.max(140, width * 0.36))) : 160);
+  const padL = 58,
     padR = 8,
     padT = 8,
     padB = 20;
@@ -125,7 +127,7 @@ export function LineChart({
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * yMax);
   const xTicks = width > 0 ? Math.max(2, Math.min(6, Math.floor(w / 110))) : 0;
 
-  const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
+  const onMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!times.length) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const t = t0 + ((e.clientX - rect.left - padL) / Math.max(1, w)) * span;
@@ -135,9 +137,10 @@ export function LineChart({
   };
 
   return (
+    <div className="min-w-0">
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 && (
-        <svg width={width} height={height} onMouseMove={onMove} onMouseLeave={() => setHover(null)} className="block select-none">
+        <svg width={width} height={height} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} className="block touch-pan-y select-none">
           <defs>
             {series.map((s, i) => (
               <linearGradient key={s.key} id={`${gid}-${i}`} x1="0" x2="0" y1="0" y2="1">
@@ -183,16 +186,27 @@ export function LineChart({
       )}
       {hover != null && width > 0 && (
         <div
-          className="pointer-events-none absolute top-1 z-10 min-w-36 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs shadow-pop"
+          className="pointer-events-none absolute top-1 z-10 min-w-36 max-w-[70%] rounded-lg border border-border bg-surface px-2.5 py-2 text-xs shadow-pop"
           style={x(times[hover]) > width / 2 ? { right: width - x(times[hover]) + 10 } : { left: x(times[hover]) + 10 }}
         >
           <div className="mb-1 text-2xs text-subtle">{new Date(times[hover] * 1000).toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</div>
           {series.map((s) => (
             <div key={s.key} className="flex items-center gap-2">
-              <span className="size-2 rounded-full" style={{ background: s.color }} />
-              <span className="flex-1 text-muted">{s.label}</span>
-              <span className="font-medium tabular-nums">{s.values[hover] == null ? "—" : format(s.values[hover]!)}</span>
+              <span className="size-2 shrink-0 rounded-full" style={{ background: s.color }} />
+              <span className="min-w-0 flex-1 truncate text-muted">{s.label}</span>
+              <span className="tabular font-semibold">{s.values[hover] == null ? "—" : format(s.values[hover]!)}</span>
             </div>
+          ))}
+        </div>
+      )}
+    </div>
+      {series.length > 1 && (
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-[58px] text-2xs text-subtle">
+          {series.map((s) => (
+            <span key={s.key} className="flex items-center gap-1.5">
+              <span className="h-0.5 w-3 rounded-full" style={{ background: s.color }} />
+              {s.label}
+            </span>
           ))}
         </div>
       )}
@@ -206,10 +220,10 @@ const rate = (v: number) => (v === 0 ? "0" : `${formatBytes(v)}/s`);
 
 function ChartCard({ title, value, children }: { title: string; value?: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4 shadow-card">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <div className="text-[13px] font-medium text-muted">{title}</div>
-        {value && <div className="text-lg font-semibold tabular-nums tracking-[-0.02em]">{value}</div>}
+    <div className="min-w-0 rounded-xl border border-border bg-surface-2/40 p-3.5 sm:p-4">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <div className="text-[13px] font-semibold">{title}</div>
+        {value && <div className="tabular text-base font-semibold tracking-[-0.02em] sm:text-lg">{value}</div>}
       </div>
       {children}
     </div>
@@ -263,23 +277,27 @@ export function MetricsPanel({ scope, id, title }: { scope: "server" | "applicat
   const memTotal = last?.mem_total ?? 0;
   const hourly = range === "7d" || range === "30d";
 
+  const rangePicker = <SegmentedControl value={range} onChange={pick} options={ranges.map((r) => ({ ...r, label: t(r.label) }))} className="max-sm:flex max-sm:w-full max-sm:[&>button]:flex-1 max-sm:[&>button]:justify-center" />;
+
   return (
     <Card
       title={title ?? t("Metrics")}
       description={isServer ? t("Sampled every minute. CPU and memory are for the whole machine.") : t("Sampled every minute, summed across replicas and servers. CPU: 100% = one core.")}
-      actions={<SegmentedControl value={range} onChange={pick} options={ranges.map((r) => ({ ...r, label: t(r.label) }))} />}
+      actions={<div className="max-sm:hidden">{rangePicker}</div>}
     >
-      <div className="p-4">
+      <div className="p-3 sm:p-5">
+        {/* On phones the range sits above the charts: beside the title it would squeeze the description. */}
+        <div className="mb-3 sm:hidden">{rangePicker}</div>
         {q.isLoading ? (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-[210px] rounded-xl" />
+              <Skeleton key={i} className="h-[220px] rounded-xl sm:h-[270px]" />
             ))}
           </div>
         ) : pts.length === 0 ? (
           <Empty compact icon={<Activity />} title={t("No data yet")} description={t("Metrics appear a minute after the resource starts running.")} />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
             <ChartCard title="CPU" value={last ? pct(last.cpu) : undefined}>
               <LineChart
                 times={times}

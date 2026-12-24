@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { TwoFactorStatus, UserSession } from "../lib/types";
 import { t } from "../lib/i18n";
-import { timeAgo } from "../lib/utils";
+import { cn, timeAgo } from "../lib/utils";
 import { useUser } from "./Layout";
-import { Badge, Button, Card, CopyButton, Field, Input, Loading, Modal, PasswordInput, Table, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyButton, Field, IconTile, Input, Loading, Modal, PasswordInput, Table, useConfirm } from "./ui";
 
 // ---- QR code ----
 
@@ -21,7 +21,7 @@ export function QRCode({ value, size = 176 }: { value: string; size?: number }) 
   }, [value]);
   // Always dark-on-white: authenticator apps can't read inverted codes reliably.
   return (
-    <div className="inline-flex rounded-lg border border-border bg-white p-3 shadow-xs">
+    <div className="inline-flex shrink-0 rounded-xl border border-border bg-white p-3 shadow-xs">
       <svg width={size} height={size} viewBox={`0 0 ${path.n} ${path.n}`} shapeRendering="crispEdges" role="img" aria-label={t("QR code")}>
         <path d={path.d} fill="#0a0a0a" />
       </svg>
@@ -43,16 +43,18 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   };
   return (
     <div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-lg border border-border bg-surface-2 px-5 py-4 font-mono text-[13px] tracking-wide">
+      <div className="tabular grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-border bg-surface-2/70 px-4 py-4 text-center font-mono text-[13px] tracking-wide sm:px-5">
         {codes.map((c) => (
-          <span key={c}>{c}</span>
+          <span key={c} className="break-all">
+            {c}
+          </span>
         ))}
       </div>
-      <div className="mt-3 flex gap-2">
-        <Button size="sm" icon={<Download />} onClick={download}>
+      <div className="mt-3 flex items-center gap-2">
+        <Button icon={<Download />} className="flex-1 justify-center sm:flex-none" onClick={download}>
           {t("Download")}
         </Button>
-        <CopyButton value={text} />
+        <CopyButton value={text} className="size-9 rounded-lg border border-border bg-surface shadow-xs hover:bg-surface-2" />
       </div>
     </div>
   );
@@ -65,7 +67,7 @@ type SetupData = { secret: string; otpauth_url: string };
 function CodeInput({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
   return (
     <Input
-      className="h-11 text-center font-mono text-lg tracking-[0.4em]"
+      className="h-12 text-center font-mono text-lg tracking-[0.4em]"
       inputMode="numeric"
       autoComplete="one-time-code"
       maxLength={6}
@@ -108,20 +110,20 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void }) {
   if (codes)
     return (
       <div className="space-y-4">
-        <div className="flex items-start gap-3 rounded-lg border border-success/30 bg-success-soft px-4 py-3 text-[13px] text-success">
-          <Check className="mt-0.5 size-4 shrink-0" /> {t("Two-factor authentication is enabled. Other browsers signed in with your password were signed out.")}
+        <div className="flex items-start gap-3 rounded-xl border border-success/25 bg-success-soft px-4 py-3 text-[13px] leading-relaxed">
+          <Check className="mt-0.5 size-4 shrink-0 text-success" /> <span className="text-muted">{t("Two-factor authentication is enabled. Other browsers signed in with your password were signed out.")}</span>
         </div>
         <div>
           <div className="text-[13px] font-semibold">{t("Save your recovery codes")}</div>
-          <p className="mt-1 text-[13px] text-subtle">{t("If you lose your device, each code signs you in once. They won't be shown again.")}</p>
+          <p className="mt-1 text-[13px] leading-relaxed text-subtle">{t("If you lose your device, each code signs you in once. They won't be shown again.")}</p>
         </div>
         <RecoveryCodes codes={codes} />
-        <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="size-4 accent-[var(--color-fg)]" />
+        <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[13px]">
+          <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} className="size-4 shrink-0 accent-[var(--accent)]" />
           {t("I have stored these codes somewhere safe")}
         </label>
         <div className="flex justify-end">
-          <Button variant="primary" disabled={!saved} onClick={finish}>
+          <Button variant="primary" className="w-full justify-center sm:w-auto" disabled={!saved} onClick={finish}>
             {t("Done")}
           </Button>
         </div>
@@ -146,7 +148,7 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void }) {
           </Field>
         )}
         <div className="flex justify-end">
-          <Button type="submit" variant="primary" loading={start.isPending} disabled={user.has_password && !password}>
+          <Button type="submit" variant="primary" className="w-full justify-center sm:w-auto" loading={start.isPending} disabled={user.has_password && !password}>
             {t("Continue")}
           </Button>
         </div>
@@ -170,8 +172,8 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void }) {
           </div>
           <div>
             <div className="text-subtle">{t("Can't scan? Enter this key manually:")}</div>
-            <div className="mt-1 flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-1">
-              <code className="min-w-0 flex-1 break-all font-mono text-xs">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
+            <div className="mt-1.5 flex items-center gap-1 rounded-lg border border-border bg-surface-2/70 py-1 pl-3 pr-1">
+              <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed">{setup.secret.replace(/(.{4})/g, "$1 ").trim()}</code>
               <CopyButton value={setup.secret} />
             </div>
           </div>
@@ -181,7 +183,7 @@ export function TwoFactorSetup({ onDone }: { onDone: () => void }) {
         <CodeInput value={code} onChange={setCode} autoFocus />
       </Field>
       <div className="flex justify-end">
-        <Button type="submit" variant="primary" loading={enable.isPending} disabled={code.length !== 6}>
+        <Button type="submit" variant="primary" className="w-full justify-center sm:w-auto" loading={enable.isPending} disabled={code.length !== 6}>
           {t("Verify and enable")}
         </Button>
       </div>
@@ -231,38 +233,38 @@ export function TwoFactorCard() {
       title={t("Two-factor authentication")}
       description={t("Protect your account with a time-based code from an authenticator app, in addition to your password.")}
     >
-      <div className="flex flex-wrap items-center gap-4 p-5">
-        <span className={`flex size-10 items-center justify-center rounded-lg border ${s.enabled ? "border-success/30 bg-success-soft text-success" : "border-border bg-surface-2 text-faint"}`}>
-          {s.enabled ? <ShieldCheck className="size-5" /> : <ShieldOff className="size-5" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[13px] font-semibold">
-            {t("Authenticator app")} {s.enabled ? <Badge tone="success">{t("Enabled")}</Badge> : <Badge>{t("Off")}</Badge>}
-            {s.required && <Badge tone="warning">{t("Required by your organization")}</Badge>}
-          </div>
-          <div className="mt-0.5 text-xs text-subtle">
-            {s.enabled
-              ? s.recovery_codes_left <= 3
-                ? t("{n} of 10 recovery code left — generate new ones soon.|{n} of 10 recovery codes left — generate new ones soon.", { n: s.recovery_codes_left })
-                : t("{n} of 10 recovery code left.|{n} of 10 recovery codes left.", { n: s.recovery_codes_left })
-              : sso
-                ? t("You sign in with single sign-on; multi-factor authentication is handled by your identity provider.")
-                : t("Anyone with your password can currently sign in.")}
+      <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+        <div className="flex min-w-0 flex-1 items-start gap-3.5">
+          <IconTile tone={s.enabled ? "success" : "neutral"}>{s.enabled ? <ShieldCheck /> : <ShieldOff />}</IconTile>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] font-semibold">
+              {t("Authenticator app")} {s.enabled ? <Badge tone="success">{t("Enabled")}</Badge> : <Badge>{t("Off")}</Badge>}
+              {s.required && <Badge tone="warning">{t("Required by your organization")}</Badge>}
+            </div>
+            <div className={cn("mt-1 text-xs leading-relaxed", s.enabled && s.recovery_codes_left <= 3 ? "text-warning" : "text-subtle")}>
+              {s.enabled
+                ? s.recovery_codes_left <= 3
+                  ? t("{n} of 10 recovery code left — generate new ones soon.|{n} of 10 recovery codes left — generate new ones soon.", { n: s.recovery_codes_left })
+                  : t("{n} of 10 recovery code left.|{n} of 10 recovery codes left.", { n: s.recovery_codes_left })
+                : sso
+                  ? t("You sign in with single sign-on; multi-factor authentication is handled by your identity provider.")
+                  : t("Anyone with your password can currently sign in.")}
+            </div>
           </div>
         </div>
         {s.enabled ? (
-          <div className="flex gap-2">
-            <Button size="sm" icon={<RefreshCw />} onClick={() => setModal("codes")}>
+          <div className="flex flex-wrap gap-2 sm:shrink-0">
+            <Button icon={<RefreshCw />} className="flex-1 justify-center sm:flex-none" onClick={() => setModal("codes")}>
               {t("Recovery codes")}
             </Button>
             {!s.required && (
-              <Button size="sm" variant="danger" onClick={() => setModal("disable")}>
+              <Button variant="danger" className="flex-1 justify-center sm:flex-none" onClick={() => setModal("disable")}>
                 {t("Turn off")}
               </Button>
             )}
           </div>
         ) : (
-          <Button size="sm" variant="primary" icon={<Smartphone />} onClick={() => setModal("setup")}>
+          <Button variant="primary" className="w-full justify-center sm:w-auto" icon={<Smartphone />} onClick={() => setModal("setup")}>
             {t("Set up")}
           </Button>
         )}
@@ -278,7 +280,7 @@ export function TwoFactorCard() {
         title={t("Turn off two-factor authentication?")}
         description={t("Your account will be protected by your password only.")}
         footer={
-          <Button variant="danger" loading={disable.isPending} disabled={!form.code} onClick={() => disable.mutate()}>
+          <Button variant="destructive" loading={disable.isPending} disabled={!form.code} onClick={() => disable.mutate()}>
             {t("Turn off")}
           </Button>
         }
@@ -365,11 +367,13 @@ export function SessionsCard() {
   const list = sessions.data ?? [];
   return (
     <Card
+      // A long description next to actions: below 16rem of room the actions go under the title instead of squeezing it.
+      className="[&>header>div:first-child]:basis-64"
       title={t("Active sessions")}
       description={t("Browsers currently signed in to your account. Sign out any session you don't recognise.")}
       actions={
         list.length > 1 && (
-          <Button size="sm" icon={<LogOut />} loading={others.isPending} onClick={async () => (await confirm({ title: t("Sign out of all other sessions?"), confirmText: t("Sign out") })) && others.mutate()}>
+          <Button icon={<LogOut />} loading={others.isPending} onClick={async () => (await confirm({ title: t("Sign out of all other sessions?"), confirmText: t("Sign out") })) && others.mutate()}>
             {t("Sign out others")}
           </Button>
         )
@@ -379,36 +383,45 @@ export function SessionsCard() {
         <thead>
           <tr>
             <th>{t("Device")}</th>
-            <th>{t("Sign-in method")}</th>
-            <th>{t("IP address")}</th>
-            <th>{t("Last active")}</th>
+            <th className="hidden md:table-cell">{t("Sign-in method")}</th>
+            <th className="hidden lg:table-cell">{t("IP address")}</th>
+            <th className="hidden md:table-cell">{t("Last active")}</th>
             <th />
           </tr>
         </thead>
         <tbody>
           {list.map((s) => {
             const m = methodLabel(s.method);
+            const phone = /iPhone|iPad|Android/.test(s.user_agent);
             return (
               <tr key={s.id}>
                 <td>
-                  <div className="flex items-center gap-2.5">
-                    <LaptopMinimal className="size-4 text-faint" />
-                    <div>
-                      <div className="font-medium">
+                  <div className="flex items-start gap-3 py-0.5 md:items-center">
+                    <IconTile size="sm" tone={s.current ? "success" : "neutral"}>
+                      {phone ? <Smartphone /> : <LaptopMinimal />}
+                    </IconTile>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
                         {describeUA(s.user_agent)} {s.current && <Badge tone="success">{t("This device")}</Badge>}
                       </div>
-                      <div className="text-xs text-muted">{t("Signed in {time}", { time: timeAgo(s.created_at) })}</div>
+                      <div className="mt-0.5 text-xs text-subtle">{t("Signed in {time}", { time: timeAgo(s.created_at) })}</div>
+                      {/* What the hidden columns hold, for small screens. */}
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle md:hidden">
+                        <Badge tone={m.tone}>{m.label}</Badge>
+                        <span>{s.current ? t("Now") : timeAgo(s.last_seen_at)}</span>
+                      </div>
+                      <div className="mt-1 break-all font-mono text-xs text-subtle lg:hidden">{s.ip || "—"}</div>
                     </div>
                   </div>
                 </td>
-                <td>
+                <td className="hidden md:table-cell">
                   <Badge tone={m.tone}>{m.label}</Badge>
                 </td>
-                <td className="font-mono text-xs text-muted">{s.ip || "—"}</td>
-                <td className="text-xs text-muted">{s.current ? t("Now") : timeAgo(s.last_seen_at)}</td>
-                <td className="text-right">
+                <td className="hidden font-mono text-xs text-muted lg:table-cell">{s.ip || "—"}</td>
+                <td className="hidden whitespace-nowrap text-xs text-muted md:table-cell">{s.current ? t("Now") : timeAgo(s.last_seen_at)}</td>
+                <td className="text-right align-top md:align-middle">
                   {!s.current && (
-                    <Button size="sm" variant="ghost" onClick={() => revoke.mutate(s.id)}>
+                    <Button size="sm" onClick={() => revoke.mutate(s.id)}>
                       {t("Sign out")}
                     </Button>
                   )}
@@ -424,7 +437,7 @@ export function SessionsCard() {
 
 export function SecuritySettings() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <TwoFactorCard />
       <SessionsCard />
     </div>
@@ -436,18 +449,19 @@ export function SecuritySettings() {
 export function MFAEnforcement({ onLogout }: { onLogout: () => void }) {
   const qc = useQueryClient();
   return (
-    <div className="flex min-h-full items-center justify-center bg-canvas px-4 py-12">
-      <div className="w-full max-w-[520px] rounded-xl border border-border bg-surface p-7 shadow-card">
-        <span className="flex size-10 items-center justify-center rounded-lg border border-border bg-surface-2">
-          <KeyRound className="size-5" />
-        </span>
-        <h1 className="mt-4 text-xl font-semibold tracking-[-0.02em]">{t("Set up two-factor authentication")}</h1>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-subtle">{t("Your organization requires two-factor authentication. Set it up to continue to PortDock.")}</p>
+    <div className="relative flex min-h-full items-center justify-center bg-canvas px-4 py-8 sm:py-12">
+      <div className="bg-grid pointer-events-none absolute inset-0 opacity-50 [mask-image:radial-gradient(ellipse_at_center,black,transparent_70%)]" />
+      <div className="relative w-full max-w-[520px] rounded-2xl border border-border bg-surface p-5 shadow-card sm:p-8">
+        <IconTile size="lg">
+          <KeyRound />
+        </IconTile>
+        <h1 className="mt-5 text-xl font-semibold tracking-[-0.02em] sm:text-2xl">{t("Set up two-factor authentication")}</h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-subtle sm:text-sm">{t("Your organization requires two-factor authentication. Set it up to continue to PortDock.")}</p>
         <div className="mt-6">
           <TwoFactorSetup onDone={() => qc.invalidateQueries({ queryKey: ["auth-status"] })} />
         </div>
-        <div className="mt-6 border-t border-border pt-4 text-right">
-          <Button size="sm" variant="ghost" icon={<LogOut />} onClick={onLogout}>
+        <div className="mt-6 flex justify-end border-t border-border pt-4">
+          <Button variant="ghost" icon={<LogOut />} onClick={onLogout}>
             {t("Sign out")}
           </Button>
         </div>

@@ -6,7 +6,11 @@ import { api } from "../lib/api";
 import type { ApplicationDetail } from "../lib/types";
 import { t } from "../lib/i18n";
 import { timeAgo } from "../lib/utils";
-import { Badge, Button, Card, CopyField, Empty, Field, Input, Modal, Switch, Table, Textarea, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyField, Empty, Field, IconTile, Input, Modal, Switch, Textarea, useConfirm } from "./ui";
+
+// Card keeps its header actions beside the title; on phones a long description gets squeezed,
+// so there the text takes the whole row and the actions go under it.
+const stackHead = "max-sm:[&>header>div:first-child]:basis-full";
 
 // Git over SSH: the deploy key of an application and the host keys of Git servers.
 
@@ -17,7 +21,7 @@ export function isSSHRepo(url: string) {
 }
 
 function KeyHelp() {
-  return <p className="text-xs text-muted">{t("Add it to the repository as a read-only deploy key (GitLab: Settings → Repository → Deploy keys; Bitbucket: Repository settings → Access keys; Gitea: Settings → Deploy keys).")}</p>;
+  return <p className="text-xs leading-relaxed text-subtle">{t("Add it to the repository as a read-only deploy key (GitLab: Settings → Repository → Deploy keys; Bitbucket: Repository settings → Access keys; Gitea: Settings → Deploy keys).")}</p>;
 }
 
 /** DeployKeyField manages the deploy key in the application's settings. */
@@ -52,13 +56,16 @@ export function DeployKeyField({ app }: { app: ApplicationDetail }) {
             <KeyHelp />
           </>
         ) : (
-          <p className="text-xs text-warning">{t("No deploy key yet: deployments of this repository fail until you add one.")}</p>
+          <p className="flex gap-2 rounded-lg border border-warning/25 bg-warning-soft px-3 py-2 text-xs leading-relaxed text-warning">
+            <KeyRound className="mt-0.5 size-3.5 shrink-0" />
+            {t("No deploy key yet: deployments of this repository fail until you add one.")}
+          </p>
         )}
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
-            icon={<KeyRound className="size-3.5" />}
+            icon={<KeyRound />}
             loading={create.isPending && importing === null}
             onClick={async () => {
               if (!app.git_ssh_public_key || (await confirm({ title: t("Replace the deploy key?"), description: t("The current key stops working: add the new public key to the repository."), confirmText: t("Generate") })))
@@ -75,7 +82,7 @@ export function DeployKeyField({ app }: { app: ApplicationDetail }) {
               type="button"
               size="sm"
               variant="ghost"
-              icon={<Trash2 className="size-3.5 text-danger" />}
+              icon={<Trash2 className="text-danger" />}
               onClick={async () => {
                 if (await confirm({ title: t("Remove the deploy key?"), danger: true, confirmText: t("Remove") })) remove.mutate();
               }}
@@ -181,61 +188,58 @@ export function GitHostKeys() {
   const hosts = q.data?.hosts ?? [];
   return (
     <Card
+      className={stackHead}
       title={t("SSH host keys")}
       description={t("Repositories cloned over SSH (git@host:… or ssh://…) are checked against these keys, so a server pretending to be your Git host is refused.")}
       actions={
-        <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setAdd({ host: "", manual: false, name: "", keys: "" })}>
+        <Button size="sm" icon={<Plus />} onClick={() => setAdd({ host: "", manual: false, name: "", keys: "" })}>
           {t("Add host")}
         </Button>
       }
     >
       {hosts.length === 0 ? (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Empty compact icon={<KeyRound />} title={t("No Git hosts yet")} description={t("A host is added on its first clone (trust on first use), or here after you compare its fingerprint.")} />
         </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th>{t("Host")}</th>
-              <th>{t("Fingerprints")}</th>
-              <th>{t("Added")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {hosts.map((h) => (
-              <tr key={h.host}>
-                <td className="align-top font-mono text-xs">{h.host}</td>
-                <td className="align-top">
+        // Fingerprints are long: each host is a stacked row rather than a table line.
+        <div className="divide-y divide-border">
+          {hosts.map((h) => (
+            <div key={h.host} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+              <IconTile size="sm" tone={h.source === "admin" ? "success" : "warning"}>
+                <KeyRound />
+              </IconTile>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span className="min-w-0 break-all font-mono text-[13px] font-semibold">{h.host}</span>
+                  <Badge tone={h.source === "admin" ? "success" : "warning"}>{h.source === "admin" ? t("Verified") : t("First use")}</Badge>
+                  <span className="text-xs text-subtle">
+                    {t("Added")} {timeAgo(h.created_at)}
+                  </span>
+                </div>
+                <div className="mt-1.5 space-y-0.5">
                   {h.fingerprints.split("\n").map((f) => (
-                    <div key={f} className="font-mono text-2xs text-muted">
+                    <div key={f} className="break-all font-mono text-2xs leading-relaxed text-muted">
                       {f}
                     </div>
                   ))}
-                </td>
-                <td className="align-top text-xs text-muted">
-                  <Badge tone={h.source === "admin" ? "success" : "warning"}>{h.source === "admin" ? t("Verified") : t("First use")}</Badge>
-                  <div className="mt-1">{timeAgo(h.created_at)}</div>
-                </td>
-                <td className="text-right align-top">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    title={t("Remove")}
-                    onClick={async () => {
-                      if (await confirm({ title: t("Remove {name}?", { name: h.host }), description: t("Its key is read again on the next clone, or refused in strict mode."), danger: true, confirmText: t("Remove") })) del.mutate(h.host);
-                    }}
-                  >
-                    <Trash2 className="text-danger" />
-                  </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                </div>
+              </div>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title={t("Remove")}
+                onClick={async () => {
+                  if (await confirm({ title: t("Remove {name}?", { name: h.host }), description: t("Its key is read again on the next clone, or refused in strict mode."), danger: true, confirmText: t("Remove") })) del.mutate(h.host);
+                }}
+              >
+                <Trash2 className="text-danger" />
+              </Button>
+            </div>
+          ))}
+        </div>
       )}
-      <div className="border-t border-border px-5 py-3">
+      <div className="border-t border-border bg-surface-2/40 px-4 py-4 sm:px-5">
         <Switch
           checked={!!q.data?.strict}
           onChange={(v) => strict.mutate(v)}
@@ -266,7 +270,7 @@ export function GitHostKeys() {
             {!add.manual ? (
               <>
                 <Field label={t("Host")} hint={t("host, host:port or a repository URL, e.g. ssh://git@gitlab.corp:2222/team/app.git")}>
-                  <div className="flex gap-2">
+                  <div className="flex items-center gap-2">
                     <Input value={add.host} onChange={(e) => setAdd({ ...add, host: e.target.value, scanned: undefined })} className="font-mono text-xs" placeholder="gitlab.corp.local" />
                     <Button loading={scan.isPending} disabled={!add.host.trim()} onClick={() => scan.mutate(add.host.trim())}>
                       {t("Read keys")}
@@ -274,16 +278,16 @@ export function GitHostKeys() {
                   </div>
                 </Field>
                 {add.scanned && (
-                  <div className="rounded-lg border border-border bg-surface-2/60 p-3">
-                    <div className="mb-1 font-mono text-xs">{add.scanned.host}</div>
+                  <div className="rounded-xl border border-accent/30 bg-accent-soft px-4 py-3">
+                    <div className="mb-1.5 break-all font-mono text-xs font-semibold">{add.scanned.host}</div>
                     {add.scanned.fingerprints.map((f) => (
-                      <div key={f} className="font-mono text-2xs text-muted">
+                      <div key={f} className="break-all font-mono text-2xs leading-relaxed text-muted">
                         {f}
                       </div>
                     ))}
                   </div>
                 )}
-                <button type="button" className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => setAdd({ ...add, manual: true })}>
+                <button type="button" className="flex min-h-8 items-center text-[13px] font-medium text-accent underline-offset-2 hover:underline" onClick={() => setAdd({ ...add, manual: true })}>
                   {t("Paste known_hosts lines instead")}
                 </button>
               </>

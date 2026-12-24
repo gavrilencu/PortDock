@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowLeft, CheckCircle2, Download, Info, XCircle } from 
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
-import { Badge, Button, Card, Field, Input, PasswordInput, Select, Switch } from "./ui";
+import { cn } from "../lib/utils";
+import { Badge, Button, Card, Empty, Field, IconTile, Input, PasswordInput, Select, Switch } from "./ui";
 import { ResourceIcon, useServers } from "./shared";
 
 // Settings → Import: applications, databases and services from Coolify,
@@ -88,11 +89,11 @@ const key = (kind: string, ref: string) => `${kind}:${ref}`;
 function Notes({ notes }: { notes: string[] }) {
   if (!notes.length) return null;
   return (
-    <ul className="mt-1.5 space-y-0.5 text-2xs text-muted">
+    <ul className="mt-2 space-y-1 text-xs leading-relaxed text-subtle">
       {notes.map((n) => (
-        <li key={n} className="flex gap-1.5">
-          <Info className="mt-0.5 size-3 shrink-0" />
-          {n}
+        <li key={n} className="flex gap-2">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
+          <span className="min-w-0 break-words">{n}</span>
         </li>
       ))}
     </ul>
@@ -154,30 +155,32 @@ export function ImportSettings() {
     const href = (r: Result) => (r.kind === "app" ? `/applications/${r.id}` : r.kind === "database" ? `/databases/${r.id}` : `/services/${r.id}`);
     return (
       <Card
+        // A long description next to actions: below 16rem of room the actions go under the title instead of squeezing it.
+        className="[&>header>div:first-child]:basis-64"
         title={t("Import results")}
         description={deploy ? t("The imported applications are deploying.") : t("Nothing was deployed: check each resource, then deploy it.")}
         actions={
-          <Button size="sm" onClick={() => (setResults(null), setPlan(null), setSource(null))}>
-            {t("Import more")}
-          </Button>
+          <Button onClick={() => (setResults(null), setPlan(null), setSource(null))}>{t("Import more")}</Button>
         }
       >
         <div className="divide-y divide-border">
           {results.map((r) => (
-            <div key={key(r.kind, r.ref)} className="flex items-start gap-3 px-5 py-3">
-              {r.error ? <XCircle className="mt-0.5 size-4 shrink-0 text-danger" /> : <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />}
+            <div key={key(r.kind, r.ref)} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+              <IconTile size="sm" tone={r.error ? "danger" : "success"}>
+                <ResourceIcon kind={r.kind === "app" ? "application" : r.kind} />
+              </IconTile>
               <div className="min-w-0 flex-1 text-[13px]">
-                <div className="flex items-center gap-2">
-                  <ResourceIcon kind={r.kind === "app" ? "application" : r.kind} className="size-3.5 text-muted" />
+                <div className="flex min-h-8 items-center gap-2">
                   {r.id && !r.error ? (
-                    <Link to={href(r)} className="font-medium underline-offset-2 hover:underline">
+                    <Link to={href(r)} className="min-w-0 truncate font-semibold underline-offset-2 hover:text-accent hover:underline">
                       {r.name}
                     </Link>
                   ) : (
-                    <span className="font-medium">{r.name || r.ref}</span>
+                    <span className="min-w-0 truncate font-semibold">{r.name || r.ref}</span>
                   )}
+                  {r.error ? <XCircle className="size-4 shrink-0 text-danger" /> : <CheckCircle2 className="size-4 shrink-0 text-success" />}
                 </div>
-                {r.error && <div className="mt-1 text-xs text-danger">{r.error}</div>}
+                {r.error && <div className="break-words text-xs leading-relaxed text-danger">{r.error}</div>}
                 <Notes notes={r.notes ?? []} />
               </div>
             </div>
@@ -189,42 +192,47 @@ export function ImportSettings() {
 
   if (plan) {
     const row = (kind: "app" | "database" | "service", ref: string, name: string, place: string, detail: React.ReactNode, notes: string[]) => (
-      <label key={key(kind, ref)} className="flex cursor-pointer items-start gap-3 px-5 py-3 hover:bg-surface-2/40">
-        <input type="checkbox" className="mt-1" checked={chosen.has(key(kind, ref))} onChange={() => toggle(key(kind, ref))} />
+      <label key={key(kind, ref)} className={cn("flex cursor-pointer items-start gap-3 px-4 py-3.5 transition-colors sm:px-5", chosen.has(key(kind, ref)) ? "bg-accent-soft/40" : "hover:bg-surface-2/60")}>
+        <input type="checkbox" className="mt-2 size-4 shrink-0 accent-[var(--accent)]" checked={chosen.has(key(kind, ref))} onChange={() => toggle(key(kind, ref))} />
+        <IconTile size="sm" tone={chosen.has(key(kind, ref)) ? "accent" : "neutral"}>
+          <ResourceIcon kind={kind === "app" ? "application" : kind} />
+        </IconTile>
         <div className="min-w-0 flex-1 text-[13px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <ResourceIcon kind={kind === "app" ? "application" : kind} className="size-3.5 text-muted" />
-            <span className="font-medium">{name}</span>
-            <span className="text-2xs text-faint">{project.trim() ? `${project.trim()} / ${place.split(" / ")[1]}` : place}</span>
+          <div className="flex min-h-8 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 break-all font-semibold">{name}</span>
+            <Badge>{project.trim() ? `${project.trim()} / ${place.split(" / ")[1]}` : place}</Badge>
           </div>
-          <div className="mt-0.5 text-xs text-muted">{detail}</div>
+          <div className="mt-0.5 break-words text-xs leading-relaxed text-subtle">{detail}</div>
           <Notes notes={notes} />
         </div>
       </label>
     );
     return (
-      <div className="space-y-6">
+      <div className="space-y-4 sm:space-y-6">
         <Card
+          className="[&>header>div:first-child]:basis-64"
           title={t("What {source} has", { source: src!.name })}
           description={t("Choose what to create in PortDock. Applications keep their source, build, port, domains, variables, volumes and jobs; databases are created empty, of the same engine; nothing is copied from the volumes.")}
           actions={
-            <Button size="sm" variant="ghost" icon={<ArrowLeft />} onClick={reset}>
+            <Button variant="ghost" icon={<ArrowLeft />} onClick={reset}>
               {t("Back")}
             </Button>
           }
         >
           {plan.warnings.length > 0 && (
-            <div className="space-y-1 border-b border-border bg-warning-soft/40 px-5 py-3 text-xs">
+            <div className="space-y-1.5 border-b border-warning/25 bg-warning-soft px-4 py-3 text-[13px] leading-relaxed text-muted sm:px-5">
               {plan.warnings.map((w) => (
-                <div key={w} className="flex gap-2">
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
-                  {w}
+                <div key={w} className="flex gap-2.5">
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+                  <span className="min-w-0 break-words">{w}</span>
                 </div>
               ))}
             </div>
           )}
           {total === 0 ? (
-            <p className="p-5 text-sm text-muted">{t("Nothing to import.")}</p>
+            <div className="p-4 sm:p-5">
+              <Empty compact icon={<Download />} title={t("Nothing to import.")} />
+            </div>
           ) : (
             <div className="divide-y divide-border">
               {plan.apps.map((a) =>
@@ -251,7 +259,7 @@ export function ImportSettings() {
         </Card>
         {total > 0 && (
           <Card title={t("Import")}>
-            <div className="grid gap-4 p-5 md:grid-cols-2">
+            <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
               <Field label={t("Server")} hint={t("Where the imported resources run.")}>
                 <Select value={String(target)} onChange={(e) => setTarget(Number(e.target.value))}>
                   {servers.map((s) => (
@@ -264,14 +272,14 @@ export function ImportSettings() {
               <Field label={t("Project")} hint={t("Empty: the project of each resource in the source, created when missing.")}>
                 <Input value={project} onChange={(e) => setProject(e.target.value)} placeholder={t("as in the source")} />
               </Field>
-              <div className="md:col-span-2">
+              <div className="rounded-lg border border-border bg-surface-2/50 px-4 py-3 sm:col-span-2">
                 <Switch checked={deploy} onChange={setDeploy} label={t("Deploy after importing")} description={t("Off, everything is created stopped so you can check the variables and domains first.")} />
               </div>
-              <div className="flex justify-end border-t border-border pt-4 md:col-span-2">
-                <Button variant="primary" icon={<Download />} loading={run.isPending} disabled={chosen.size === 0 || !target} onClick={() => run.mutate()}>
-                  {t("Import {n} item|Import {n} items", { n: chosen.size })}
-                </Button>
-              </div>
+            </div>
+            <div className="flex justify-end border-t border-border bg-surface-2/40 px-4 py-3 sm:px-5">
+              <Button variant="primary" className="w-full justify-center sm:w-auto" icon={<Download />} loading={run.isPending} disabled={chosen.size === 0 || !target} onClick={() => run.mutate()}>
+                {t("Import {n} item|Import {n} items", { n: chosen.size })}
+              </Button>
             </div>
           </Card>
         )}
@@ -284,24 +292,32 @@ export function ImportSettings() {
       title={t("Import from another platform")}
       description={t("Bring the applications, databases and services of Coolify, Heroku or Dokku into PortDock. You see the plan before anything is created.")}
     >
-      <div className="space-y-5 p-5">
-        <div className="grid gap-2 sm:grid-cols-3">
+      <div className="space-y-5 p-4 sm:p-5">
+        <div className="grid gap-3 md:grid-cols-3">
           {sources.map((s) => (
             <button
               key={s.id}
+              type="button"
               onClick={() => setSource(s.id)}
-              className={`flex items-start gap-3 rounded-lg border p-3 text-left transition-colors ${source === s.id ? "border-accent bg-accent/5" : "border-border bg-surface hover:border-border-strong hover:bg-surface-2"}`}
+              className={cn(
+                "flex items-start gap-3 rounded-xl border p-4 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]",
+                source === s.id ? "border-accent bg-accent-soft" : "border-border bg-surface shadow-xs hover:border-border-strong hover:bg-surface-2/60",
+              )}
             >
-              <span className={`flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold ${s.color}`}>{s.mark}</span>
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium">{s.name}</div>
-                <div className="text-2xs text-muted">{t(s.hint)}</div>
+              {/* The marks keep the colors of the three platforms, in both themes. */}
+              <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-2xs font-semibold tracking-wide ${s.color}`}>{s.mark}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 text-[13px] font-semibold">
+                  {s.name}
+                  {source === s.id && <CheckCircle2 className="ml-auto size-4 shrink-0 text-accent" />}
+                </div>
+                <div className="mt-0.5 text-xs leading-relaxed text-subtle">{t(s.hint)}</div>
               </div>
             </button>
           ))}
         </div>
         {source === "coolify" && (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("Coolify address")}>
               <Input value={cred.url} onChange={(e) => setCred({ ...cred, url: e.target.value })} placeholder="https://coolify.example.com" className="font-mono text-xs" />
             </Field>
@@ -327,16 +343,21 @@ export function ImportSettings() {
           </Field>
         )}
         {source && (
-          <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-            <p className="text-xs text-muted">{t("Credentials are only used to read the source; nothing changes there.")}</p>
-            <Button variant="primary" loading={read.isPending} onClick={() => read.mutate()}>
+          <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-2 text-xs leading-relaxed text-subtle">
+              <Info className="mt-0.5 size-3.5 shrink-0" />
+              {t("Credentials are only used to read the source; nothing changes there.")}
+            </p>
+            <Button variant="primary" className="w-full shrink-0 justify-center sm:w-auto" loading={read.isPending} onClick={() => read.mutate()}>
               {t("Read {source}", { source: src!.name })}
             </Button>
           </div>
         )}
         {!source && (
-          <p className="flex items-center gap-2 text-xs text-muted">
-            <Badge>{t("Tip")}</Badge>
+          <p className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-2/60 px-4 py-3 text-xs leading-relaxed text-subtle">
+            <Badge tone="accent" className="shrink-0">
+              {t("Tip")}
+            </Badge>
             {t("Templates of Coolify's one-click services can also be added as a service catalog (Service catalogs).")}
           </p>
         )}

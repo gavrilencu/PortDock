@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Download, History, Lock, Play, RefreshCw, Search, ShieldAlert, Table2, TerminalSquare, Unlock } from "lucide-react";
+import { CircleAlert, CircleCheck, Download, History, Lock, Play, RefreshCw, Search, ShieldAlert, Table2, TerminalSquare, TriangleAlert, Unlock } from "lucide-react";
 import { api } from "../lib/api";
 import type { DatabaseDetail } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -134,23 +134,30 @@ export function SQLConsole({ db }: { db: DatabaseDetail }) {
 
   const out = run.data ? { ...run.data, results: run.data.results ?? [] } : undefined;
   return (
-    <div className="grid gap-6 xl:grid-cols-[260px_minmax(0,1fr)]">
+    // Two panes from lg up; below, the list of tables sits above the editor in a short box of its own.
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)]">
       <Card
-        title={t("Tables")}
+        title={
+          <span className="flex items-center gap-2">
+            {t("Tables")}
+            {tableRows.length > 0 && <span className="tabular rounded-full bg-surface-2 px-1.5 text-2xs font-medium text-subtle">{tableRows.length}</span>}
+          </span>
+        }
         actions={
           <Button size="icon-sm" variant="ghost" title={t("Refresh")} onClick={() => tables.refetch()} loading={tables.isFetching}>
             <RefreshCw />
           </Button>
         }
-        className="self-start"
+        // A short title and one icon button: they stay on one line on phones too.
+        className="min-w-0 self-start [&>header>div:first-child]:basis-0"
       >
-        <div className="border-b border-border p-2">
+        <div className="border-b border-border p-2.5">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-            <Input className="pl-8" placeholder={t("Filter…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+            <Input className="pl-9" placeholder={t("Filter…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
           </div>
         </div>
-        <div className="max-h-[560px] overflow-y-auto py-1">
+        <div className="max-h-52 overflow-y-auto p-1.5 lg:max-h-[560px]">
           {tables.isLoading ? (
             <div className="p-3">
               <Loading rows={4} />
@@ -165,7 +172,7 @@ export function SQLConsole({ db }: { db: DatabaseDetail }) {
             tableRows.map((tb) => (
               <button
                 key={`${tb.schema}.${tb.name}`}
-                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] hover:bg-surface-2"
+                className="flex min-h-9 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors hover:bg-surface-2 lg:min-h-8"
                 title={t("Show the first 100 rows")}
                 onClick={() => {
                   const q = previewQuery(db.engine, tb.schema, tb.name);
@@ -186,34 +193,33 @@ export function SQLConsole({ db }: { db: DatabaseDetail }) {
       </Card>
 
       <div className="min-w-0 space-y-4">
-        <Card>
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5">
+        <Card className={cn(write && "border-danger/40")}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-3 py-2.5 sm:px-4">
             {write ? (
               <Badge tone="danger">
-                <Unlock className="size-3" /> {t("Writes allowed")}
+                <Unlock /> {t("Writes allowed")}
               </Badge>
             ) : (
               <Badge tone="success">
-                <Lock className="size-3" /> {t("Read-only")}
+                <Lock /> {t("Read-only")}
               </Badge>
             )}
-            <span className="text-xs text-subtle">{t("Ctrl + Enter runs the script, or only the selected text.")}</span>
+            {info.data.can_write && <Switch checked={write} onChange={setWrite} label={t("Allow writes")} />}
             <div className="ml-auto flex items-center gap-2">
-              {info.data.can_write && <Switch checked={write} onChange={setWrite} label={t("Allow writes")} />}
-              <Button size="sm" variant="ghost" icon={<History className="size-3.5" />} onClick={() => setShowHistory(!showHistory)} disabled={!history.length}>
-                {t("History")}
+              <Button variant={showHistory ? "secondary" : "ghost"} icon={<History />} onClick={() => setShowHistory(!showHistory)} disabled={!history.length}>
+                <span className="max-sm:sr-only">{t("History")}</span>
               </Button>
-              <Button size="sm" variant="primary" icon={<Play className="size-3.5" />} loading={run.isPending} onClick={() => exec()}>
+              <Button variant="primary" icon={<Play />} loading={run.isPending} onClick={() => exec()}>
                 {t("Run")}
               </Button>
             </div>
           </div>
           {showHistory && history.length > 0 && (
-            <div className="max-h-48 overflow-y-auto border-b border-border bg-surface-2/40">
+            <div className="max-h-48 overflow-y-auto border-b border-border bg-surface-2/50 p-1.5">
               {history.map((h, i) => (
                 <button
                   key={i}
-                  className="block w-full truncate px-4 py-1.5 text-left font-mono text-xs text-muted hover:bg-surface-2 hover:text-fg"
+                  className="block min-h-8 w-full truncate rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-muted transition-colors hover:bg-surface-3/70 hover:text-fg"
                   onClick={() => {
                     setSql(h);
                     setShowHistory(false);
@@ -230,7 +236,7 @@ export function SQLConsole({ db }: { db: DatabaseDetail }) {
             onChange={(e) => setSql(e.target.value)}
             spellCheck={false}
             rows={8}
-            className="block min-h-40 w-full resize-y bg-transparent px-4 py-3 font-mono text-[13px] leading-relaxed text-fg outline-none"
+            className="block min-h-40 w-full resize-y bg-transparent px-3 py-3 font-mono text-[13px] leading-relaxed text-fg outline-none placeholder:text-faint sm:px-4"
             onKeyDown={(e) => {
               if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
                 e.preventDefault();
@@ -244,47 +250,64 @@ export function SQLConsole({ db }: { db: DatabaseDetail }) {
               }
             }}
           />
+          {/* The keyboard hint is of no use on a touch screen. */}
+          <div className="hidden items-center border-t border-border bg-surface-2/40 px-4 py-2 text-xs text-subtle md:flex">{t("Ctrl + Enter runs the script, or only the selected text.")}</div>
           {write && (
-            <div className="flex items-center gap-2 border-t border-danger/25 bg-danger-soft px-4 py-2 text-xs text-danger">
-              <ShieldAlert className="size-3.5 shrink-0" />
+            <div className="flex items-start gap-2.5 border-t border-danger/25 bg-danger-soft px-3 py-2.5 text-xs leading-relaxed text-danger sm:px-4">
+              <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
               {t("Statements change the data directly, without a transaction to undo them. Every query is recorded in the audit log.")}
             </div>
           )}
         </Card>
 
         {!info.data.can_write && (
-          <p className="text-xs text-subtle">
-            {tx("You have read-only access: {kinds} statements run in a session that cannot change data. Organization admins can allow writes.", {
-              kinds: <span className="font-medium text-fg">SELECT, SHOW, EXPLAIN</span>,
-            })}
-          </p>
+          <div className="flex items-start gap-3 rounded-xl border border-info/25 bg-info-soft px-4 py-3 text-[13px] leading-relaxed text-muted">
+            <Lock className="mt-0.5 size-4 shrink-0 text-info" />
+            <span>
+              {tx("You have read-only access: {kinds} statements run in a session that cannot change data. Organization admins can allow writes.", {
+                kinds: <span className="font-medium text-fg">SELECT, SHOW, EXPLAIN</span>,
+              })}
+            </span>
+          </div>
         )}
 
         {run.isPending && <Loading rows={3} />}
         {run.error && !run.isPending && (
-          <div className="rounded-lg border border-danger/25 bg-danger-soft px-4 py-3">
-            <div className="text-xs font-medium text-danger">{t("The query was not run")}</div>
-            <p className="mt-1 text-xs text-danger">{tMaybe(run.error.message)}</p>
+          <div role="alert" className="flex gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3 text-[13px]">
+            <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
+            <div className="min-w-0">
+              <div className="font-medium text-danger">{t("The query was not run")}</div>
+              <p className="mt-0.5 break-words text-muted">{tMaybe(run.error.message)}</p>
+            </div>
           </div>
         )}
         {out && !run.isPending && (
           <div className="space-y-4">
             {out.results.length > 0 && (
-              <div className="text-xs text-subtle">
-                {t("{n} statement ran in {ms} ms|{n} statements ran in {ms} ms", { n: out.results.length, ms: out.duration_ms })}
-                {out.read_only && ` · ${t("read-only")}`}
+              <div className="flex flex-wrap items-center gap-2 text-xs text-subtle">
+                <CircleCheck className="size-3.5 text-success" />
+                <span className="tabular">{t("{n} statement ran in {ms} ms|{n} statements ran in {ms} ms", { n: out.results.length, ms: out.duration_ms })}</span>
+                {out.read_only && <Badge>{t("read-only")}</Badge>}
               </div>
             )}
             {out.results.map((r, i) => (
               <ResultCard key={i} r={r} index={i} dbName={db.name} maxRows={info.data!.max_rows} />
             ))}
             {out.error && (
-              <div className="rounded-lg border border-danger/25 bg-danger-soft px-4 py-3">
-                <div className="text-xs font-medium text-danger">{out.results.length ? t("Statement {n} failed; the next ones did not run", { n: out.results.length + 1 }) : t("The query failed")}</div>
-                <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs text-danger">{tMaybe(out.error)}</pre>
+              <div role="alert" className="flex gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3 text-[13px]">
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
+                <div className="min-w-0">
+                  <div className="font-medium text-danger">{out.results.length ? t("Statement {n} failed; the next ones did not run", { n: out.results.length + 1 }) : t("The query failed")}</div>
+                  <pre className="mt-1 whitespace-pre-wrap break-words font-mono text-xs text-danger">{tMaybe(out.error)}</pre>
+                </div>
               </div>
             )}
-            {out.output_truncated && <p className="text-xs text-warning">{t("The output was too large; later results are missing. Add a LIMIT.")}</p>}
+            {out.output_truncated && (
+              <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] leading-relaxed text-muted">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+                {t("The output was too large; later results are missing. Add a LIMIT.")}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -304,30 +327,33 @@ function ResultCard({ r, index, dbName, maxRows }: { r: Result; index: number; d
       : t("{n} row|{n} rows", { n: r.row_count });
   return (
     <Card
-      title={<span className="block truncate font-mono text-xs font-normal text-muted" title={r.statement}>{r.statement.replace(/\s+/g, " ")}</span>}
+      // The statement is a single truncated line: the wrapper lets it shrink inside the header.
+      title={<span className="block max-w-full truncate font-mono text-xs font-normal leading-5 text-muted" title={r.statement}>{r.statement.replace(/\s+/g, " ")}</span>}
       description={
-        <span>
+        <span className="tabular font-medium text-fg">
           {summary}
-          {r.truncated && ` · ${t("first {n} shown", { n: maxRows })}`}
+          {r.truncated && <span className="font-normal text-warning">{` · ${t("first {n} shown", { n: maxRows })}`}</span>}
         </span>
       }
       actions={
         r.columns != null &&
         r.columns.length > 0 && (
-          <Button size="sm" variant="ghost" icon={<Download className="size-3.5" />} onClick={() => download(`${dbName}-result-${index + 1}.csv`, csv(r))}>
+          <Button size="sm" icon={<Download />} onClick={() => download(`${dbName}-result-${index + 1}.csv`, csv(r))}>
             CSV
           </Button>
         )
       }
+      className="[&>header>div:first-child]:basis-40"
     >
       {r.columns != null && r.columns.length > 0 && (
         <>
-          <div className="max-h-[520px] overflow-auto">
+          {/* The result scrolls in both directions inside its own box; the page never does. */}
+          <div className="max-h-[60vh] min-h-0 overflow-auto overscroll-x-contain lg:max-h-[520px]">
             <table className="w-full border-collapse text-left font-mono text-xs">
               <thead className="sticky top-0 z-10 bg-surface-2">
                 <tr>
                   {r.columns.map((c, i) => (
-                    <th key={i} className="whitespace-nowrap border-b border-border px-3 py-2 font-semibold text-fg">
+                    <th key={i} className="whitespace-nowrap border-b border-border px-3 py-2.5 font-semibold text-fg first:pl-4 sm:first:pl-5">
                       {c || <span className="text-faint">?column?</span>}
                     </th>
                   ))}
@@ -335,11 +361,11 @@ function ResultCard({ r, index, dbName, maxRows }: { r: Result; index: number; d
               </thead>
               <tbody>
                 {shown.map((row, i) => (
-                  <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-surface-2/50">
+                  <tr key={i} className="border-b border-border/60 transition-colors last:border-0 hover:bg-surface-2/60">
                     {r.columns!.map((_, k) => {
                       const v = row?.[k];
                       return (
-                        <td key={k} className="max-w-md whitespace-pre-wrap break-words px-3 py-1.5 align-top">
+                        <td key={k} className="min-w-24 max-w-md whitespace-pre-wrap break-words px-3 py-2 align-top first:pl-4 sm:first:pl-5">
                           {v === null || v === undefined ? <span className="italic text-faint">NULL</span> : v}
                         </td>
                       );
@@ -350,7 +376,7 @@ function ResultCard({ r, index, dbName, maxRows }: { r: Result; index: number; d
             </table>
           </div>
           {rows.length > shown.length && (
-            <div className="border-t border-border px-4 py-2">
+            <div className="border-t border-border bg-surface-2/40 px-4 py-2 sm:px-5">
               <Button size="sm" variant="ghost" onClick={() => setAll(true)}>
                 {t("Show all {n} rows", { n: rows.length })}
               </Button>

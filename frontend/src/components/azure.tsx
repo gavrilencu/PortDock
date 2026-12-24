@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ExternalLink, KeyRound, RefreshCw, Search, Trash2, Webhook } from "lucide-react";
+import { Check, ExternalLink, KeyRound, RefreshCw, Search, Trash2, TriangleAlert, Webhook } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ApplicationDetail, AzureConnection, AzureHook, AzureRepo } from "../lib/types";
 import { cn, timeAgo } from "../lib/utils";
 import { t, tMaybe, tx } from "../lib/i18n";
-import { Badge, Button, Card, CopyField, Empty, ErrorBox, Field, Input, Modal, PasswordInput, Select, Skeleton, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyField, Empty, ErrorBox, Field, IconTile, Input, Modal, PasswordInput, Select, Skeleton, useConfirm } from "./ui";
+
+// Card keeps its header actions beside the title; on phones a long description gets squeezed,
+// so there the text takes the whole row and the actions go under it.
+const stackHead = "max-sm:[&>header>div:first-child]:basis-full";
 
 /** The Azure DevOps logo (simple-icons, CC0). */
 export function AzureMark({ className = "size-4" }: { className?: string }) {
@@ -45,7 +49,7 @@ export function AzureRepoPicker({ connections, selected, onSelect }: { connectio
 
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border p-3 sm:px-4">
         {connections.length > 1 && (
           <Select
             value={conn}
@@ -53,7 +57,7 @@ export function AzureRepoPicker({ connections, selected, onSelect }: { connectio
               setConn(Number(e.target.value));
               setProject("");
             }}
-            className="w-48"
+            className="sm:w-48"
           >
             {connections.map((c) => (
               <option key={c.id} value={c.id}>
@@ -63,7 +67,7 @@ export function AzureRepoPicker({ connections, selected, onSelect }: { connectio
           </Select>
         )}
         {projects.length > 1 && (
-          <Select value={project} onChange={(e) => setProject(e.target.value)} className="w-48">
+          <Select value={project} onChange={(e) => setProject(e.target.value)} className="sm:w-48">
             <option value="">{t("All projects")}</option>
             {projects.map((p) => (
               <option key={p} value={p}>
@@ -72,28 +76,28 @@ export function AzureRepoPicker({ connections, selected, onSelect }: { connectio
             ))}
           </Select>
         )}
-        <div className="relative min-w-56 flex-1">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-          <Input autoFocus className="pl-8" placeholder={t("Search {n} repository…|Search {n} repositories…", { n: repos.data?.length ?? 0 })} value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="relative min-w-0 flex-1 basis-44">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+          <Input autoFocus className="pl-9" placeholder={t("Search {n} repository…|Search {n} repositories…", { n: repos.data?.length ?? 0 })} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <Button size="icon" title={t("Refresh from Azure DevOps")} onClick={() => repos.refetch()} loading={repos.isFetching}>
-          <RefreshCw />
+          {!repos.isFetching && <RefreshCw />}
         </Button>
       </div>
       {repos.isLoading ? (
-        <div className="space-y-2 p-4">
+        <div className="space-y-2 p-4 sm:p-5">
           {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-11 w-full" />
           ))}
         </div>
       ) : repos.error ? (
-        <div className="p-4">
+        <div className="p-4 sm:p-5">
           <ErrorBox error={repos.error} title={t("Could not load repositories")} />
         </div>
       ) : (
-        <div className="max-h-[380px] overflow-y-auto">
+        <div className="max-h-[50vh] overflow-y-auto sm:max-h-[380px]">
           {list.length === 0 ? (
-            <div className="px-4 py-10 text-center text-[13px] text-subtle">{q || project ? t("No repositories match your filters.") : t("This organization has no Git repositories the token can read.")}</div>
+            <div className="px-4 py-10 text-center text-[13px] leading-relaxed text-subtle">{q || project ? t("No repositories match your filters.") : t("This organization has no Git repositories the token can read.")}</div>
           ) : (
             list.map((r) => {
               const active = selected?.id === r.id;
@@ -101,16 +105,20 @@ export function AzureRepoPicker({ connections, selected, onSelect }: { connectio
                 <button
                   key={r.id}
                   onClick={() => onSelect({ ...r, connection_id: conn })}
-                  className={cn("flex w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors last:border-0", active ? "bg-surface-2" : "hover:bg-surface-2/50")}
+                  aria-pressed={active}
+                  className={cn("flex min-h-12 w-full items-center gap-3 border-b border-border px-4 py-2.5 text-left transition-colors last:border-0 sm:px-5", active ? "bg-accent-soft" : "hover:bg-surface-2/60")}
                 >
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 text-[#0078d4]">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-info-soft text-info ring-1 ring-inset ring-info/15">
                     <AzureMark className="size-3.5" />
                   </span>
                   <div className="min-w-0 flex-1 text-[13px]">
-                    <span className="text-subtle">{r.project.name} /</span> <span className="font-medium">{r.name}</span>
+                    <div className="truncate">
+                      <span className="text-subtle">{r.project.name} /</span> <span className={cn("font-medium", active && "text-accent")}>{r.name}</span>
+                    </div>
+                    {r.default_branch && <div className="truncate font-mono text-xs text-subtle sm:hidden">{r.default_branch}</div>}
                   </div>
                   {r.default_branch && <span className="hidden shrink-0 font-mono text-xs text-subtle sm:block">{r.default_branch}</span>}
-                  {active ? <Check className="size-4 shrink-0 text-fg" /> : <span className="w-4" />}
+                  {active ? <Check className="size-4 shrink-0 text-accent" /> : <span className="w-4 shrink-0" />}
                 </button>
               );
             })
@@ -152,7 +160,7 @@ export function AzureRepoLink({ url }: { url: string }) {
   const label = m ? `${decodeURIComponent(m[1])} / ${decodeURIComponent(m[2])}` : url;
   return (
     <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-1.5 hover:text-fg">
-      <AzureMark className="size-3.5 shrink-0 text-[#0078d4]" />
+      <AzureMark className="size-3.5 shrink-0 text-info" />
       <span className="truncate">{label}</span>
       <ExternalLink className="size-3 shrink-0 text-faint" />
     </a>
@@ -203,6 +211,7 @@ export function AzureDevOpsSettings() {
   return (
     <>
       <Card
+        className={stackHead}
         title="Azure DevOps"
         description={t("Connect an Azure DevOps organization with a personal access token to deploy its Git repositories and deploy on every push.")}
         actions={
@@ -212,16 +221,17 @@ export function AzureDevOpsSettings() {
         }
       >
         {local && (
-          <div className="border-b border-border bg-warning-soft px-4 py-2.5 text-xs leading-relaxed text-warning">
-            {t("The public URL of this instance is a localhost address, so Azure DevOps cannot deliver push events to it. Repository browsing and manual deploys work; set a public HTTPS address to deploy on push.")}
+          <div className="flex gap-2.5 border-b border-warning/25 bg-warning-soft px-4 py-3 text-xs leading-relaxed text-warning sm:px-5">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0">{t("The public URL of this instance is a localhost address, so Azure DevOps cannot deliver push events to it. Repository browsing and manual deploys work; set a public HTTPS address to deploy on push.")}</span>
           </div>
         )}
         {conns.isLoading ? (
-          <div className="p-4">
-            <Skeleton className="h-14 w-full" />
+          <div className="p-4 sm:p-5">
+            <Skeleton className="h-14 w-full rounded-xl" />
           </div>
         ) : !conns.data?.length ? (
-          <div className="p-4">
+          <div className="p-4 sm:p-5">
             <Empty
               compact
               icon={<AzureMark className="size-5" />}
@@ -237,24 +247,25 @@ export function AzureDevOpsSettings() {
         ) : (
           <div className="divide-y divide-border">
             {conns.data.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div key={c.id} className="flex flex-col gap-3 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
                 <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-[#0078d4]">
-                    <AzureMark />
-                  </span>
+                  <IconTile tone="info">
+                    <AzureMark className="size-[18px]" />
+                  </IconTile>
                   <div className="min-w-0">
-                    <div className="text-[13px] font-semibold">{c.name}</div>
-                    <div className="truncate text-xs text-subtle">
-                      {c.url} · {t("{n} application|{n} applications", { n: c.applications })} · {t("connected {time}", { time: timeAgo(c.created_at) })}
+                    <div className="truncate text-sm font-semibold">{c.name}</div>
+                    <div className="truncate font-mono text-xs text-subtle">{c.url}</div>
+                    <div className="mt-0.5 text-xs text-subtle">
+                      {t("{n} application|{n} applications", { n: c.applications })} · {t("connected {time}", { time: timeAgo(c.created_at) })}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Button size="sm" icon={<KeyRound />} onClick={() => setRotate({ c, token: "" })}>
+                <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
+                  <Button size="sm" icon={<KeyRound />} onClick={() => setRotate({ c, token: "" })} className="max-sm:flex-1 max-sm:justify-center">
                     {t("Replace token")}
                   </Button>
                   <a href={c.url} target="_blank" rel="noreferrer">
-                    <Button size="icon-sm" title={t("Open in Azure DevOps")}>
+                    <Button size="icon-sm" title={t("Open in Azure DevOps")} tabIndex={-1}>
                       <ExternalLink />
                     </Button>
                   </a>
@@ -292,8 +303,8 @@ export function AzureDevOpsSettings() {
         }
       >
         {add && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label={t("Organization")} required hint={t("The name or URL, e.g. contoso or https://dev.azure.com/contoso. For Azure DevOps Server, the collection URL.")} className="md:col-span-2">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={t("Organization")} required hint={t("The name or URL, e.g. contoso or https://dev.azure.com/contoso. For Azure DevOps Server, the collection URL.")} className="sm:col-span-2">
               <Input autoFocus value={add.url} onChange={(e) => setAdd({ ...add, url: e.target.value })} placeholder="https://dev.azure.com/contoso" />
             </Field>
             <Field label={t("Personal access token")} required>
@@ -338,19 +349,22 @@ function TokenHelp({ url }: { url: string }) {
   const org = url.trim().replace(/\/+$/, "");
   const base = !org ? "" : org.includes("://") ? org : `https://dev.azure.com/${org}`;
   return (
-    <div className="rounded-lg border border-border bg-surface-2/50 p-3 text-xs leading-relaxed text-muted md:col-span-2">
-      <div className="mb-1 font-medium text-fg">{t("Create the token")}</div>
-      {tx("In Azure DevOps open {path}, choose the organization and at least these scopes:", {
-        path: base ? (
-          <a href={`${base}/_usersSettings/tokens`} target="_blank" rel="noreferrer" className="font-medium text-fg underline">
-            {t("User settings → Personal access tokens")}
-          </a>
-        ) : (
-          <span className="font-medium text-fg">{t("User settings → Personal access tokens")}</span>
-        ),
-      })}
-      <div className="mt-1 font-mono text-[11px] text-fg">{scopes}</div>
-      <div className="mt-1.5">{t("To add service hooks, the token's user must be allowed to edit subscriptions in the projects (project administrators are).")}</div>
+    <div className="flex gap-3 rounded-xl border border-border bg-surface-2/50 px-4 py-3 text-xs leading-relaxed text-muted sm:col-span-2">
+      <KeyRound className="mt-0.5 size-4 shrink-0 text-accent" />
+      <div className="min-w-0">
+        <div className="mb-1 text-[13px] font-semibold text-fg">{t("Create the token")}</div>
+        {tx("In Azure DevOps open {path}, choose the organization and at least these scopes:", {
+          path: base ? (
+            <a href={`${base}/_usersSettings/tokens`} target="_blank" rel="noreferrer" className="font-medium text-accent underline-offset-2 hover:underline">
+              {t("User settings → Personal access tokens")}
+            </a>
+          ) : (
+            <span className="font-medium text-fg">{t("User settings → Personal access tokens")}</span>
+          ),
+        })}
+        <div className="mt-1.5 rounded-md bg-surface px-2.5 py-1.5 font-mono text-2xs text-fg ring-1 ring-inset ring-border">{scopes}</div>
+        <div className="mt-1.5">{t("To add service hooks, the token's user must be allowed to edit subscriptions in the projects (project administrators are).")}</div>
+      </div>
     </div>
   );
 }
@@ -376,6 +390,7 @@ export function AzureHookCard({ app }: { app: ApplicationDetail }) {
   const project = repoURL.match(/^(.*)\/_git\//)?.[1] ?? "";
   return (
     <Card
+      className={stackHead}
       title="Azure DevOps"
       description={t("Service hooks in the repository's project send pushes and pull requests to PortDock, which reports each deployment on the commit and the pull request.")}
       actions={
@@ -384,8 +399,8 @@ export function AzureHookCard({ app }: { app: ApplicationDetail }) {
         </Button>
       }
     >
-      <div className="space-y-4 p-5">
-        <div className="flex flex-wrap items-center gap-3 text-[13px]">
+      <div className="space-y-4 p-4 sm:p-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-[13px]">
           <AzureRepoLink url={repoURL} />
           {hook.isLoading || !h ? null : h.hooks >= h.events ? (
             <Badge tone="success">
@@ -398,9 +413,12 @@ export function AzureHookCard({ app }: { app: ApplicationDetail }) {
           )}
         </div>
         {h?.error && (
-          <div className="rounded-lg border border-danger/25 bg-danger-soft px-4 py-3 text-xs text-danger">
-            <div className="font-medium">{t("The service hooks could not be created")}</div>
-            <div className="mt-0.5 break-words">{tMaybe(h.error)}</div>
+          <div className="flex gap-3 rounded-xl border border-danger/25 bg-danger-soft px-4 py-3 text-[13px]">
+            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-danger" />
+            <div className="min-w-0">
+              <div className="font-medium text-danger">{t("The service hooks could not be created")}</div>
+              <div className="mt-0.5 break-words text-xs leading-relaxed text-muted">{tMaybe(h.error)}</div>
+            </div>
           </div>
         )}
         {h && h.hooks < h.events && (
@@ -408,7 +426,7 @@ export function AzureHookCard({ app }: { app: ApplicationDetail }) {
             <p className="text-xs leading-relaxed text-muted">
               {tx("You can also add them by hand: in {path}, add a {type} subscription on this repository for each of {events}, with this URL and HTTP header.", {
                 path: project ? (
-                  <a href={`${project}/_settings/serviceHooks`} target="_blank" rel="noreferrer" className="font-medium text-fg underline">
+                  <a href={`${project}/_settings/serviceHooks`} target="_blank" rel="noreferrer" className="font-medium text-accent underline-offset-2 hover:underline">
                     {t("Project settings → Service hooks")}
                   </a>
                 ) : (
@@ -437,7 +455,7 @@ export function AzureHookCard({ app }: { app: ApplicationDetail }) {
 /** Hint shown in the new application form when no Azure DevOps organization is connected. */
 export function ConnectAzureLink() {
   return (
-    <Link to="/settings?tab=git" className="font-medium text-fg underline">
+    <Link to="/settings?tab=git" className="font-medium text-accent underline-offset-2 hover:underline">
       {t("connect Azure DevOps")}
     </Link>
   );

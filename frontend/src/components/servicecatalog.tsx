@@ -5,8 +5,12 @@ import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ServiceTemplate, TemplateCatalog, TemplateIssue } from "../lib/types";
 import { t } from "../lib/i18n";
-import { timeAgo } from "../lib/utils";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, Select, Switch, Table, Textarea, useConfirm } from "./ui";
+import { cn, timeAgo } from "../lib/utils";
+import { Badge, Button, Card, Empty, Field, IconTile, Input, Loading, Modal, Select, Switch, Textarea, useConfirm } from "./ui";
+
+// Card keeps its header actions beside the title; on phones a long description gets squeezed,
+// so there the text takes the whole row and the actions go under it.
+const stackHead = "max-sm:[&>header>div:first-child]:basis-full";
 
 // The service template picker of New resource → Service, and the catalogs
 // administrators add (Settings → Service catalogs).
@@ -15,12 +19,12 @@ export const COMMUNITY_CATALOG = "https://raw.githubusercontent.com/gavrilencu/P
 export const COOLIFY_CATALOG = "https://raw.githubusercontent.com/coollabsio/coolify/v4.x/templates/service-templates.json";
 
 /** TemplateLogo shows a template's logo, or its initials. */
-export function TemplateLogo({ tpl, size = "size-9" }: { tpl: Pick<ServiceTemplate, "name" | "logo">; size?: string }) {
+export function TemplateLogo({ tpl, size = "size-10" }: { tpl: Pick<ServiceTemplate, "name" | "logo">; size?: string }) {
   const [broken, setBroken] = useState(false);
   if (tpl.logo && !broken)
-    return <img src={tpl.logo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={`${size} shrink-0 rounded-md bg-surface-2 object-contain p-1`} />;
+    return <img src={tpl.logo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} className={`${size} shrink-0 rounded-lg bg-surface-2 object-contain p-1 ring-1 ring-inset ring-border`} />;
   const initials = tpl.name.replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
-  return <span className={`${size} flex shrink-0 items-center justify-center rounded-md bg-surface-2 text-xs font-semibold text-muted`}>{initials}</span>;
+  return <span className={`${size} flex shrink-0 items-center justify-center rounded-lg bg-accent-soft text-xs font-semibold text-accent ring-1 ring-inset ring-accent/15`}>{initials}</span>;
 }
 
 /** TemplatePicker lists the templates, with search and filters by category and catalog. */
@@ -45,12 +49,12 @@ export function TemplatePicker({ onPick }: { onPick: (tpl: ServiceTemplate) => v
   const shown = list.slice(0, 120);
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative w-full max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+      <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="relative w-full sm:max-w-sm sm:flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
           <Input className="pl-9" placeholder={t("Search {n} services…", { n: all.length })} value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
-        <Select className="w-56" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <Select className="sm:w-56" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">{t("All categories")}</option>
           {categories.map((c) => (
             <option key={c} value={c}>
@@ -59,7 +63,7 @@ export function TemplatePicker({ onPick }: { onPick: (tpl: ServiceTemplate) => v
           ))}
         </Select>
         {sources.length > 1 && (
-          <Select className="w-48" value={source} onChange={(e) => setSource(e.target.value)}>
+          <Select className="sm:w-48" value={source} onChange={(e) => setSource(e.target.value)}>
             <option value="">{t("All catalogs")}</option>
             <option value="-">{t("Built in")}</option>
             {sources
@@ -75,32 +79,38 @@ export function TemplatePicker({ onPick }: { onPick: (tpl: ServiceTemplate) => v
       {shown.length === 0 ? (
         <Empty compact icon={<Search />} title={t("No service matches")} description={t("Try another word, or write a custom compose file.")} />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((x) => (
-            <button key={x.key} onClick={() => onPick(x)} className="flex flex-col items-stretch rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:border-border-strong hover:bg-surface-2/50">
-              <div className="flex items-start gap-3">
+            <button
+              key={x.key}
+              onClick={() => onPick(x)}
+              className="flex flex-col items-stretch rounded-xl border border-border bg-surface p-4 text-left transition-[border,background,box-shadow] hover:border-accent/60 hover:bg-accent-soft/40 focus-visible:border-accent focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
+            >
+              <div className="flex items-center gap-3">
                 <TemplateLogo tpl={x} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{x.name}</span>
+                    <span className="truncate text-sm font-semibold">{x.name}</span>
                     {x.host_access && (
-                      <span title={t("Needs host access")}>
+                      <span title={t("Needs host access")} className="shrink-0">
                         <AlertTriangle className="size-3.5 text-warning" />
                       </span>
                     )}
                   </div>
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    <Badge>{x.category}</Badge>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <Badge className="max-w-full">
+                      <span className="truncate">{x.category}</span>
+                    </Badge>
                     {x.source && <Badge tone="info">{x.source}</Badge>}
                   </div>
                 </div>
               </div>
-              <p className="mt-2 line-clamp-3 text-sm text-muted">{x.description}</p>
+              <p className="mt-3 line-clamp-3 text-xs leading-relaxed text-muted">{x.description}</p>
             </button>
           ))}
         </div>
       )}
-      {list.length > shown.length && <p className="mt-3 text-xs text-muted">{t("{n} more: refine the search.", { n: list.length - shown.length })}</p>}
+      {list.length > shown.length && <p className="mt-3 text-xs text-subtle">{t("{n} more: refine the search.", { n: list.length - shown.length })}</p>}
     </div>
   );
 }
@@ -119,36 +129,37 @@ export function TemplateNotes({ tpl, issues }: { tpl: ServiceTemplate; issues: T
   const errors = issues.filter((i) => i.error && !i.text.startsWith("needs host access"));
   const notes = tpl.notes ?? [];
   if (!tpl.source && !tpl.host_access && !(tpl.required ?? []).length && !notes.length && !errors.length && tpl.service) return null;
+  const line = "flex items-start gap-2.5";
   return (
-    <div className="space-y-2 rounded-lg border border-border bg-surface-2/40 p-3 text-xs md:col-span-2">
+    <div className="space-y-2.5 rounded-xl border border-border bg-surface-2/50 px-4 py-3 text-xs leading-relaxed text-muted md:col-span-2 sm:col-span-2">
       {tpl.source && (
-        <p className="flex items-start gap-2 text-muted">
-          <Library className="mt-0.5 size-3.5 shrink-0" />
+        <p className={line}>
+          <Library className="mt-0.5 size-3.5 shrink-0 text-subtle" />
           {t("From the {source} catalog: review the compose file before deploying it.", { source: tpl.source })}
         </p>
       )}
       {!tpl.service && (
-        <p className="flex items-start gap-2 text-muted">
-          <Info className="mt-0.5 size-3.5 shrink-0" />
+        <p className={line}>
+          <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
           {t("No public address: the service runs without a domain.")}
         </p>
       )}
       {tpl.host_access && (
-        <p className="flex items-start gap-2 text-warning">
+        <p className={`${line} text-warning`}>
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
           {t("The compose file needs host access (server paths, privileged mode, devices…), which only an administrator can allow. A template that mounts the Docker socket cannot be deployed.")}
         </p>
       )}
       {(tpl.required ?? []).length > 0 && (
-        <p className="flex items-start gap-2 text-muted">
-          <Info className="mt-0.5 size-3.5 shrink-0" />
-          {t("Set these variables in the service's Environment tab before deploying it: {names}. The service is created without starting.", { names: tpl.required!.join(", ") })}
+        <p className={line}>
+          <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
+          <span className="min-w-0 break-words">{t("Set these variables in the service's Environment tab before deploying it: {names}. The service is created without starting.", { names: tpl.required!.join(", ") })}</span>
         </p>
       )}
       {[...notes, ...errors.map((e) => e.text)].map((n) => (
-        <p key={n} className="flex items-start gap-2 text-muted">
-          <Info className="mt-0.5 size-3.5 shrink-0" />
-          {n}
+        <p key={n} className={line}>
+          <Info className="mt-0.5 size-3.5 shrink-0 text-info" />
+          <span className="min-w-0 break-words">{n}</span>
         </p>
       ))}
     </div>
@@ -192,15 +203,32 @@ function CatalogModal({ initial, onClose }: { initial: CatalogForm | null; onClo
         </Button>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {!editing && (
-          <div className="flex flex-wrap gap-2 md:col-span-2">
-            <Button size="sm" icon={<BookOpen />} onClick={() => setF({ ...f, name: "community", url: COMMUNITY_CATALOG, format: "portdock", mode: "url" })}>
-              {t("PortDock community catalog")}
-            </Button>
-            <Button size="sm" icon={<Library />} onClick={() => setF({ ...f, name: "coolify", url: COOLIFY_CATALOG, format: "coolify", mode: "url" })}>
-              {t("Coolify templates")}
-            </Button>
+          <div className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
+            {[
+              { name: "community", url: COMMUNITY_CATALOG, format: "portdock" as const, label: t("PortDock community catalog"), icon: <BookOpen /> },
+              { name: "coolify", url: COOLIFY_CATALOG, format: "coolify" as const, label: t("Coolify templates"), icon: <Library /> },
+            ].map((p) => {
+              const selected = f.mode === "url" && f.url === p.url;
+              return (
+                <button
+                  key={p.name}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setF({ ...f, name: p.name, url: p.url, format: p.format, mode: "url" })}
+                  className={cn(
+                    "flex min-h-12 items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]",
+                    selected ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface hover:border-border-strong hover:bg-surface-2/60",
+                  )}
+                >
+                  <IconTile size="sm" tone={selected ? "accent" : "neutral"}>
+                    {p.icon}
+                  </IconTile>
+                  <span className="min-w-0">{p.label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
         <Field label={t("Name")} hint={t("Prefixes the templates' keys, e.g. community/n8n.")}>
@@ -213,21 +241,21 @@ function CatalogModal({ initial, onClose }: { initial: CatalogForm | null; onClo
             <option value="coolify">Coolify (service-templates.json)</option>
           </Select>
         </Field>
-        <Field label={t("Source")} className="md:col-span-2">
-          <Select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as CatalogForm["mode"] })} className="w-56">
+        <Field label={t("Source")} className="sm:col-span-2">
+          <Select value={f.mode} onChange={(e) => setF({ ...f, mode: e.target.value as CatalogForm["mode"] })} className="sm:w-64">
             <option value="url">{t("A URL, refreshed daily")}</option>
             <option value="upload">{t("An uploaded file")}</option>
           </Select>
         </Field>
         {f.mode === "url" ? (
-          <Field label="URL" hint={t("Downloaded through the corporate proxy when one is set; an internal mirror (Nexus, Artifactory, Git server) works for networks without internet.")} className="md:col-span-2">
+          <Field label="URL" hint={t("Downloaded through the corporate proxy when one is set; an internal mirror (Nexus, Artifactory, Git server) works for networks without internet.")} className="sm:col-span-2">
             <Input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://…/catalog.json" className="font-mono text-xs" />
           </Field>
         ) : (
-          <Field label={t("Catalog file")} hint={t("A catalog (pdctl template bundle), a single template, or Coolify's service-templates.json.")} className="md:col-span-2">
+          <Field label={t("Catalog file")} hint={t("A catalog (pdctl template bundle), a single template, or Coolify's service-templates.json.")} className="sm:col-span-2">
             <div className="space-y-2">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-1.5 text-xs hover:bg-surface-2">
-                <FileUp className="size-3.5" />
+              <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3.5 text-[13px] font-medium shadow-xs transition-colors hover:border-border-strong hover:bg-surface-2">
+                <FileUp className="size-4" />
                 {t("Choose a file")}
                 <input
                   type="file"
@@ -239,13 +267,14 @@ function CatalogModal({ initial, onClose }: { initial: CatalogForm | null; onClo
                   }}
                 />
               </label>
-              <Textarea value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} rows={5} className="font-mono text-2xs" placeholder='{"version": 1, "templates": [...]}' />
+              <Textarea value={f.content} onChange={(e) => setF({ ...f, content: e.target.value })} rows={5} className="text-2xs" placeholder='{"version": 1, "templates": [...]}' />
             </div>
           </Field>
         )}
-        <p className="text-xs text-muted md:col-span-2">
-          {t("Templates are compose files written by others: they deploy like a custom compose file, without host access unless an administrator allows it, and the Docker socket is never mounted. Review a template before deploying it.")}
-        </p>
+        <div className="flex gap-2.5 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-xs leading-relaxed text-muted sm:col-span-2">
+          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />
+          <p className="min-w-0">{t("Templates are compose files written by others: they deploy like a custom compose file, without host access unless an administrator allows it, and the Docker socket is never mounted. Review a template before deploying it.")}</p>
+        </div>
       </div>
     </Modal>
   );
@@ -289,8 +318,9 @@ export function CatalogsSettings() {
   const list = cats.data ?? [];
   const add = () => setEdit({ name: "", url: "", content: "", format: "auto", mode: "url" });
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card
+        className={stackHead}
         title={t("Service catalogs")}
         description={t("More one-click services on top of the built-in ones. Catalogs from a URL are refreshed every day, so new templates arrive without updating PortDock.")}
         actions={
@@ -302,7 +332,7 @@ export function CatalogsSettings() {
         }
       >
         {list.length === 0 ? (
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <Empty
               compact
               icon={<Library />}
@@ -316,76 +346,71 @@ export function CatalogsSettings() {
             />
           </div>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>{t("Catalog")}</th>
-                <th>{t("Templates")}</th>
-                <th>{t("Updated")}</th>
-                <th>{t("Enabled")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((c) => (
-                <tr key={c.id}>
-                  <td>
-                    <div className="font-mono text-[13px] font-medium">{c.name}</div>
-                    <div className="max-w-md truncate font-mono text-2xs text-muted">{c.upload ? t("uploaded file") : c.url}</div>
-                  </td>
-                  <td className="text-xs">
-                    <span className="tabular-nums">{c.count}</span>
-                    {c.skipped.length > 0 && (
-                      <button className="ml-2 text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => setSkippedOf(c)}>
-                        {t("{n} skipped", { n: c.skipped.length })}
-                      </button>
-                    )}
-                  </td>
-                  <td className="text-xs">
-                    {c.fetch_error ? (
-                      <Badge tone="danger" className="max-w-56">
-                        <span className="truncate" title={c.fetch_error}>
-                          {c.fetch_error}
+          <div className="divide-y divide-border">
+            {list.map((c) => (
+              <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5 sm:px-5">
+                <div className="flex min-w-0 flex-1 basis-64 items-start gap-3">
+                  <IconTile tone={c.fetch_error ? "danger" : c.enabled ? "accent" : "neutral"}>
+                    <Library />
+                  </IconTile>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-mono text-[13px] font-semibold">{c.name}</div>
+                    <div className="truncate font-mono text-2xs text-subtle">{c.upload ? t("uploaded file") : c.url}</div>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-subtle">
+                      <span>
+                        {t("Templates")} <span className="tabular font-medium text-fg">{c.count}</span>
+                      </span>
+                      {c.skipped.length > 0 && (
+                        <button className="font-medium text-accent underline-offset-2 hover:underline" onClick={() => setSkippedOf(c)}>
+                          {t("{n} skipped", { n: c.skipped.length })}
+                        </button>
+                      )}
+                      {!c.fetch_error && (
+                        <span>
+                          {t("Updated")} {c.fetched_at ? timeAgo(c.fetched_at) : "—"}
                         </span>
-                      </Badge>
-                    ) : (
-                      <span className="text-muted">{c.fetched_at ? timeAgo(c.fetched_at) : "—"}</span>
-                    )}
-                  </td>
-                  <td>
-                    <Switch checked={c.enabled} onChange={() => toggle.mutate(c)} />
-                  </td>
-                  <td className="text-right">
-                    <div className="flex justify-end gap-1">
-                      {!c.upload && (
-                        <Button size="sm" variant="ghost" icon={<RefreshCw />} loading={refresh.isPending && refresh.variables === c.id} onClick={() => refresh.mutate(c.id)} aria-label={t("Refresh")} />
                       )}
-                      {!c.upload && (
-                        <a href={c.url} target="_blank" rel="noreferrer" className="inline-flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg" aria-label={t("Open")}>
-                          <ExternalLink className="size-4" />
-                        </a>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<Trash2 className="text-danger" />}
-                        aria-label={t("Delete")}
-                        onClick={async () => {
-                          if (await confirm({ title: t("Remove {name}?", { name: c.name }), description: t("Its templates leave the picker. Services already created from them keep running."), danger: true, confirmText: t("Remove") })) del.mutate(c.id);
-                        }}
-                      />
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+                    {c.fetch_error && <div className="mt-1.5 break-words text-xs leading-relaxed text-danger">{c.fetch_error}</div>}
+                  </div>
+                </div>
+                <div className="ml-auto flex items-center gap-1 max-sm:w-full max-sm:pl-[52px]">
+                  <div className="mr-2 max-sm:mr-auto">
+                    <Switch checked={c.enabled} onChange={() => toggle.mutate(c)} label={<span className="font-normal text-muted">{t("Enabled")}</span>} />
+                  </div>
+                  {!c.upload && (
+                    <Button size="icon-sm" variant="ghost" title={t("Refresh")} aria-label={t("Refresh")} loading={refresh.isPending && refresh.variables === c.id} onClick={() => refresh.mutate(c.id)}>
+                      {!(refresh.isPending && refresh.variables === c.id) && <RefreshCw />}
+                    </Button>
+                  )}
+                  {!c.upload && (
+                    <a href={c.url} target="_blank" rel="noreferrer" title={t("Open")} aria-label={t("Open")}>
+                      <Button size="icon-sm" variant="ghost" tabIndex={-1}>
+                        <ExternalLink />
+                      </Button>
+                    </a>
+                  )}
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    title={t("Delete")}
+                    aria-label={t("Delete")}
+                    onClick={async () => {
+                      if (await confirm({ title: t("Remove {name}?", { name: c.name }), description: t("Its templates leave the picker. Services already created from them keep running."), danger: true, confirmText: t("Remove") })) del.mutate(c.id);
+                    }}
+                  >
+                    <Trash2 className="text-danger" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </Card>
       <Card title={t("Write a template")}>
-        <div className="space-y-2 p-5 text-xs text-muted">
+        <div className="space-y-3 p-4 text-[13px] leading-relaxed text-muted sm:p-5">
           <p>{t("A template is a docker-compose file whose x-portdock block describes it and names the public service. Placeholders such as ${PORTDOCK_PASSWORD_DB} or ${PORTDOCK_URL} are filled in when a service is created.")}</p>
-          <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2/60 p-3 font-mono text-2xs leading-relaxed text-fg">{`x-portdock:
+          <pre className="scroll-subtle overflow-x-auto dark rounded-lg border border-border bg-log p-4 font-mono text-xs leading-relaxed text-fg">{`x-portdock:
   name: Uptime Kuma
   description: Self-hosted uptime monitoring with status pages.
   category: Monitoring & Observability
@@ -406,10 +431,11 @@ volumes:
       </Card>
       <CatalogModal initial={edit} onClose={() => setEdit(null)} />
       <Modal open={!!skippedOf} onClose={() => setSkippedOf(null)} size="lg" title={t("Skipped templates of {name}", { name: skippedOf?.name ?? "" })}>
-        <div className="max-h-96 space-y-1.5 overflow-y-auto text-xs">
+        <div className="max-h-[60vh] divide-y divide-border overflow-y-auto rounded-xl border border-border sm:max-h-96">
           {(skippedOf?.skipped ?? []).map((s) => (
-            <div key={s.slug}>
-              <span className="font-mono font-medium">{s.slug}</span> <span className="text-muted">{s.reason}</span>
+            <div key={s.slug} className="flex flex-col gap-0.5 px-3.5 py-2.5 text-xs sm:flex-row sm:gap-4">
+              <span className="shrink-0 font-mono font-medium sm:w-44 sm:truncate">{s.slug}</span>
+              <span className="min-w-0 break-words text-muted">{s.reason}</span>
             </div>
           ))}
         </div>

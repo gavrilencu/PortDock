@@ -12,6 +12,9 @@ import { RefCheckButton, refText, SecretRefFields, useSecretStoreNames, type Ref
 
 const noRef: RefDraft = { ref_store_id: 0, ref_path: "", ref_key: "" };
 
+// One variable: name, value and actions side by side on a wide screen, stacked below.
+const row = "grid gap-2 px-4 py-3.5 sm:px-5 lg:grid-cols-[14rem_minmax(0,1fr)_auto] lg:items-center lg:gap-3 lg:py-3";
+
 // Variables read from a secret manager have no value to edit as text.
 function toDotEnv(vars: EnvVar[]) {
   return vars
@@ -104,9 +107,12 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
   return (
     <div className="space-y-4">
       {compose && services.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[13px] text-muted">{t("Variables of")}</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-[13px] font-medium text-muted">{t("Variables of")}</span>
+          {/* Many services: the row scrolls sideways instead of widening the page. */}
+          <div className="scroll-none min-w-0 max-w-full overflow-x-auto">
           <SegmentedControl
+            className="max-w-none [&>button]:normal-case"
             value={service}
             onChange={(v) => {
               setService(v);
@@ -114,15 +120,18 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
             }}
             options={[{ value: "", label: t("Application") }, ...services.map((s) => ({ value: s.name, label: s.name }))]}
           />
+          </div>
         </div>
       )}
       {app && !isPreview && (
-        <div className={cn("flex flex-wrap items-center gap-3 rounded-lg border px-4 py-2.5 text-[13px]", changed ? "border-info/25 bg-info-soft" : "border-border bg-surface-2/40")}>
-          <RotateCw className={cn("size-4", changed ? "text-info" : "text-faint")} />
-          <span className="flex-1 text-muted">
+        <div className={cn("flex flex-col gap-3 rounded-xl border px-4 py-3 text-[13px] sm:flex-row sm:items-center", changed ? "border-info/25 bg-info-soft" : "border-border bg-surface shadow-card")}>
+          <span className="flex min-w-0 flex-1 items-start gap-3 leading-relaxed text-muted">
+            <RotateCw className={cn("mt-0.5 size-4 shrink-0", changed ? "text-info" : "text-faint")} />
+            <span className="min-w-0">
             {changed ? t("Variables saved. Restart the application to use them now — the next deployment uses them anyway.") : t("Changes are saved right away and used by the next deployment. Restart to apply them now, without a rebuild.")}
+            </span>
           </span>
-          <Button size="sm" variant={changed ? "primary" : "secondary"} icon={<RotateCw className="size-3.5" />} loading={apply.isPending} onClick={() => apply.mutate()}>
+          <Button variant={changed ? "primary" : "secondary"} className="shrink-0 max-sm:w-full max-sm:justify-center" icon={<RotateCw />} loading={apply.isPending} onClick={() => apply.mutate()}>
             {t("Restart with new variables")}
           </Button>
         </div>
@@ -174,11 +183,11 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
         }
       >
         {dev ? (
-          <div className="p-5">
-            <Textarea value={bulk} onChange={(e) => setBulk(e.target.value)} rows={16} placeholder={"DATABASE_URL=postgres://...\nAPI_KEY=secret"} />
-            <p className="mt-2 text-xs text-muted">{isPreview ? t("Paste a .env file. Saving replaces all preview variables; build/secret flags are kept for existing keys.") : t("Paste a .env file. Saving replaces all production variables; build/secret flags are kept for existing keys.")}</p>
+          <div className="p-4 sm:p-5">
+            <Textarea className="min-h-[45dvh]" value={bulk} onChange={(e) => setBulk(e.target.value)} rows={16} placeholder={"DATABASE_URL=postgres://...\nAPI_KEY=secret"} />
+            <p className="mt-2 text-xs leading-relaxed text-subtle">{isPreview ? t("Paste a .env file. Saving replaces all preview variables; build/secret flags are kept for existing keys.") : t("Paste a .env file. Saving replaces all production variables; build/secret flags are kept for existing keys.")}</p>
             {vars.some((v) => v.ref_store_id) && (
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-1 text-xs leading-relaxed text-subtle">
                 {t("{n} variable read from a secret manager is not shown here and is kept.|{n} variables read from a secret manager are not shown here and are kept.", { n: vars.filter((v) => v.ref_store_id).length })}
               </p>
             )}
@@ -186,23 +195,25 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
         ) : (
           <div className="divide-y divide-border">
             {vars.length === 0 && (
-              <div className="p-5">
-                <Empty icon={<KeyRound />} title={t("No variables yet")} description={t("Add a variable below or paste a .env file in developer view.")} />
+              <div className="p-4 sm:p-5">
+                <Empty compact icon={<KeyRound />} title={t("No variables yet")} description={t("Add a variable below or paste a .env file in developer view.")} />
               </div>
             )}
             {vars.map((v) => {
               const hidden = v.is_secret && !revealed[v.id];
               const edited = edits[v.id];
               return (
-                <div key={v.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                  <code className="w-56 shrink-0 truncate font-mono text-[13px] font-medium">{v.key}</code>
+                <div key={v.id} className={row}>
+                  <code className="min-w-0 truncate font-mono text-[13px] font-medium" title={v.key}>
+                    {v.key}
+                  </code>
                   {v.ref_store_id ? (
-                    <div className="flex h-8 min-w-48 flex-1 items-center gap-2 rounded-md border border-dashed border-border bg-surface-2/40 px-2.5" title={t("Read from the secret manager when a deployment starts")}>
+                    <div className="flex h-9 min-w-0 items-center gap-2 rounded-lg border border-dashed border-border-strong bg-surface-2/50 px-3" title={t("Read from the secret manager when a deployment starts")}>
                       <KeyRound className="size-3.5 shrink-0 text-faint" />
                       <code className="truncate font-mono text-[13px] text-muted">{refText(stores, v)}</code>
                     </div>
                   ) : (
-                    <div className="relative min-w-48 flex-1">
+                    <div className="relative min-w-0">
                       <Input
                         className="font-mono text-[13px]"
                         type={hidden ? "password" : "text"}
@@ -211,18 +222,21 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
                       />
                     </div>
                   )}
-                  <div className="flex items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1 lg:justify-end">
                     {v.is_build && <Badge tone="info"><Hammer className="size-3" />{t("build")}</Badge>}
                     {v.ref_store_id ? (
                       <Badge tone="accent"><KeyRound className="size-3" />{t("secret manager")}</Badge>
                     ) : (
                       v.is_secret && <Badge tone="warning"><Lock className="size-3" />{t("secret")}</Badge>
                     )}
+                    {/* On a phone the badges stay on the left and the actions go to the right edge. */}
+                    <span className="flex-1 lg:hidden" />
                     {!!v.ref_store_id && <RefCheckButton owner={owner} v={v} />}
                     {edited !== undefined && edited !== v.value && (
                       <Button
                         size="sm"
                         variant="primary"
+                        className="max-lg:h-9"
                         onClick={() =>
                           update.mutate(
                             { id: v.id, body: { value: edited } },
@@ -234,7 +248,7 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
                       </Button>
                     )}
                     {v.is_secret && !v.ref_store_id && (
-                      <Button size="icon" variant="ghost" onClick={() => setRevealed({ ...revealed, [v.id]: !revealed[v.id] })}>
+                      <Button size="icon" variant="ghost" title={hidden ? t("Show") : t("Hide")} onClick={() => setRevealed({ ...revealed, [v.id]: !revealed[v.id] })}>
                         {hidden ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
                       </Button>
                     )}
@@ -251,6 +265,8 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
                     <Button
                       size="icon"
                       variant="ghost"
+                      title={t("Delete")}
+                      aria-label={t("Delete")}
                       onClick={async () => {
                         if (await confirm({ title: t("Delete {key}?", { key: v.key }), danger: true, confirmText: t("Delete") })) remove.mutate(v.id);
                       }}
@@ -262,18 +278,18 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
               );
             })}
             {fromCompose.length > 0 && (
-              <div className="bg-surface-2/30 px-5 py-3">
-                <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted">
+              <div className="bg-surface-2/40 px-4 py-4 sm:px-5">
+                <div className="mb-3 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-faint">
                   <FileCode2 className="size-3.5" />
                   {t("From docker-compose.yml")}
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {fromCompose.map(([k, val]) => {
                     const overridden = vars.some((v) => v.key === k);
                     return (
-                      <div key={k} className="flex flex-wrap items-center gap-3">
-                        <code className={cn("w-56 shrink-0 truncate font-mono text-[13px]", overridden && "text-faint line-through")}>{k}</code>
-                        <code className={cn("min-w-48 flex-1 truncate font-mono text-[13px] text-muted", overridden && "text-faint line-through")} title={val}>
+                      <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 lg:grid-cols-[14rem_minmax(0,1fr)_auto]">
+                        <code className={cn("min-w-0 truncate font-mono text-[13px]", overridden && "text-faint line-through")}>{k}</code>
+                        <code className={cn("min-w-0 truncate font-mono text-xs text-muted max-lg:order-last max-lg:col-span-2 lg:text-[13px]", overridden && "text-faint line-through")} title={val}>
                           {val || "—"}
                         </code>
                         {overridden ? (
@@ -290,18 +306,18 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
               </div>
             )}
             <form
-              className="flex flex-wrap items-center gap-3 bg-panel-2/40 px-5 py-3"
+              className="flex flex-col gap-3 bg-surface-2/50 px-4 py-4 sm:px-5 lg:flex-row lg:flex-wrap lg:items-center"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (draft.key) add.mutate();
               }}
             >
-              <Input className="w-56 font-mono text-[13px]" placeholder="KEY" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
+              <Input className="font-mono text-[13px] lg:w-56" placeholder="KEY" value={draft.key} onChange={(e) => setDraft({ ...draft, key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "_") })} />
               {stores.length > 0 && (
                 <SegmentedControl
                   value={fromStore ? "store" : "value"}
                   onChange={(v) => setFromStore(v === "store")}
-                  className="[&>button]:normal-case"
+                  className="self-start [&>button]:normal-case"
                   options={[
                     { value: "value", label: t("Value") },
                     { value: "store", label: t("Secret manager") },
@@ -311,11 +327,13 @@ export function EnvEditor({ owner, supportsBuild = false, supportsPreview = fals
               {fromStore ? (
                 <SecretRefFields owner={owner} stores={stores} value={ref} onChange={setRef} />
               ) : (
-                <Input className="min-w-48 flex-1 font-mono text-[13px]" placeholder={t("value")} value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} />
+                <Input className="font-mono text-[13px] lg:min-w-48 lg:flex-1" placeholder={t("value")} value={draft.value} onChange={(e) => setDraft({ ...draft, value: e.target.value })} />
               )}
-              {supportsBuild && <Switch checked={draft.is_build} onChange={(is_build) => setDraft({ ...draft, is_build })} label={t("Build")} />}
-              {!fromStore && <Switch checked={draft.is_secret} onChange={(is_secret) => setDraft({ ...draft, is_secret })} label={t("Secret")} />}
-              <Button type="submit" variant="primary" icon={<Plus className="size-4" />} loading={add.isPending} disabled={!draft.key || (fromStore && (!ref.ref_store_id || !ref.ref_path))}>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                {supportsBuild && <Switch checked={draft.is_build} onChange={(is_build) => setDraft({ ...draft, is_build })} label={t("Build")} />}
+                {!fromStore && <Switch checked={draft.is_secret} onChange={(is_secret) => setDraft({ ...draft, is_secret })} label={t("Secret")} />}
+              </div>
+              <Button type="submit" variant="primary" className="max-lg:h-10 max-lg:justify-center" icon={<Plus className="size-4" />} loading={add.isPending} disabled={!draft.key || (fromStore && (!ref.ref_store_id || !ref.ref_path))}>
                 {t("Add")}
               </Button>
             </form>

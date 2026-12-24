@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ExternalLink, Lock, MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Activity, ChevronDown, CircleCheck, ExternalLink, Lock, MoreHorizontal, Pause, Pencil, Play, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { Application, Monitor, MonitorCheck, MonitorIncident, Settings } from "../lib/types";
 import { cn, duration, splitList, timeAgo } from "../lib/utils";
 import { intlLocale, t } from "../lib/i18n";
 import { useUser } from "../components/Layout";
-import { Badge, Button, Card, CopyField, Empty, Field, Input, Loading, Menu, MenuItem, MenuSeparator, Modal, PageHeader, Select, StatusDot, Switch, Table, Textarea, useConfirm } from "../components/ui";
+import { Badge, Button, Card, CopyField, Empty, Field, Input, Loading, Menu, MenuItem, MenuSeparator, Modal, PageHeader, Select, StatusDot, Switch, Textarea, useConfirm } from "../components/ui";
 import { ResponseBars, UptimeBars, uptimeText, type UptimeDay } from "../components/uptime";
 
 const statusDot: Record<string, string> = { up: "running", down: "failed", pending: "queued", paused: "paused" };
@@ -62,35 +62,35 @@ export function UptimePage() {
   return (
     <>
       <PageHeader
+        icon={<Activity />}
         title={t("Uptime")}
         subtitle={t("PortDock checks your sites from this server and alerts you when one goes down.")}
         actions={
           admin && (
-            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit(emptyDraft())}>
+            <Button variant="primary" icon={<Plus />} className="w-full justify-center sm:w-auto" onClick={() => setEdit(emptyDraft())}>
               {t("Add monitor")}
             </Button>
           )
         }
       />
-      <div className="space-y-6">
-        {admin && <StatusPageSettings />}
+      <div className="space-y-4 sm:space-y-6">
         <Card
           title={t("Monitors")}
           description={list.length ? (down ? t("{n} down|{n} down", { n: down }) : t("All monitors are up")) : undefined}
         >
           {monitors.isLoading ? (
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               <Loading />
             </div>
           ) : list.length === 0 ? (
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               <Empty
                 icon={<Activity />}
                 title={t("No monitors yet")}
                 description={t("Add the URLs of your sites and APIs: status code, keyword, response time and TLS certificate are checked.")}
                 action={
                   admin && (
-                    <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setEdit(emptyDraft())}>
+                    <Button variant="primary" icon={<Plus />} onClick={() => setEdit(emptyDraft())}>
                       {t("Add monitor")}
                     </Button>
                   )
@@ -101,40 +101,44 @@ export function UptimePage() {
             <div className="divide-y divide-border">
               {list.map((m) => (
                 <div key={m.id}>
-                  <div className={cn("flex flex-wrap items-center gap-4 px-5 py-3", open === m.id && "bg-surface-2/50")}>
-                    <button className="flex min-w-0 flex-1 items-center gap-3 text-left" onClick={() => setOpen(open === m.id ? null : m.id)}>
-                      <StatusDot status={statusDot[m.status] ?? "queued"} className="size-2.5" />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-[13px] font-medium">
-                          {m.name}
-                          {!m.public && <Badge>{t("private")}</Badge>}
-                          {m.status === "down" && <Badge tone="danger">{t("Down")}</Badge>}
-                          {m.status === "paused" && <Badge tone="warning">{t("Paused")}</Badge>}
+                  <div className={cn("flex items-start gap-1 py-3.5 pl-4 pr-2 transition-colors sm:pl-5 sm:pr-3 lg:items-center", open === m.id ? "bg-surface-2/60" : "hover:bg-surface-2/40")}>
+                    <div className="flex min-w-0 flex-1 flex-col gap-3 lg:flex-row lg:items-center lg:gap-5">
+                      <button type="button" aria-expanded={open === m.id} className="flex min-w-0 flex-1 items-start gap-3 text-left" onClick={() => setOpen(open === m.id ? null : m.id)}>
+                        <StatusDot status={statusDot[m.status] ?? "queued"} className="mt-[5px] size-2.5" />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-semibold">
+                            <span className="min-w-0 truncate">{m.name}</span>
+                            {!m.public && <Badge>{t("private")}</Badge>}
+                            {m.status === "down" && <Badge tone="danger">{t("Down")}</Badge>}
+                            {m.status === "paused" && <Badge tone="warning">{t("Paused")}</Badge>}
+                            <ChevronDown className={cn("size-4 shrink-0 text-faint transition-transform", open === m.id && "rotate-180")} />
+                          </span>
+                          <span className="mt-0.5 block truncate font-mono text-xs text-subtle">{m.url}</span>
+                          {m.last_error && m.status !== "up" && <span className="mt-0.5 line-clamp-2 block break-words text-xs text-danger">{m.last_error}</span>}
+                        </span>
+                      </button>
+                      <ResponseBars checks={m.recent} slots={40} className="hidden w-44 shrink-0 xl:flex" />
+                      {/* The numbers sit under the name on phones and tablets, in line from lg up. */}
+                      <div className="flex items-center gap-5 pl-[22px] text-xs lg:shrink-0 lg:gap-2 lg:pl-0">
+                        <div className="lg:w-[72px] lg:text-right">
+                          <div className="tabular font-semibold">{uptimeText(m.uptime_24h)}</div>
+                          <div className="text-subtle">24h</div>
                         </div>
-                        <div className="truncate text-xs text-subtle">
-                          {m.url}
-                          {m.last_error && m.status !== "up" && <span className="text-danger"> · {m.last_error}</span>}
+                        <div className="lg:w-[72px] lg:text-right">
+                          <div className="tabular font-semibold">{uptimeText(m.uptime_30d)}</div>
+                          <div className="text-subtle">{t("30 days")}</div>
                         </div>
+                        <div className="min-w-0 lg:w-24 lg:text-right">
+                          <div className="tabular font-semibold">{m.last_response_ms ? `${m.last_response_ms} ms` : "—"}</div>
+                          <div className="truncate text-subtle">{m.last_checked_at ? timeAgo(m.last_checked_at) : t("not checked")}</div>
+                        </div>
+                        <SSLBadge m={m} />
                       </div>
-                    </button>
-                    <ResponseBars checks={m.recent} slots={40} className="hidden w-48 lg:flex" />
-                    <div className="w-20 text-right text-xs">
-                      <div className="font-medium tabular-nums">{uptimeText(m.uptime_24h)}</div>
-                      <div className="text-subtle">24h</div>
                     </div>
-                    <div className="w-20 text-right text-xs">
-                      <div className="font-medium tabular-nums">{uptimeText(m.uptime_30d)}</div>
-                      <div className="text-subtle">{t("30 days")}</div>
-                    </div>
-                    <div className="hidden w-20 text-right text-xs sm:block">
-                      <div className="font-medium tabular-nums">{m.last_response_ms ? `${m.last_response_ms} ms` : "—"}</div>
-                      <div className="text-subtle">{m.last_checked_at ? timeAgo(m.last_checked_at) : t("not checked")}</div>
-                    </div>
-                    <SSLBadge m={m} />
                     {admin && (
                       <Menu
                         trigger={
-                          <Button size="icon-sm" variant="ghost" aria-label={t("Actions")}>
+                          <Button size="icon-sm" variant="ghost" aria-label={t("Actions")} title={t("Actions")}>
                             <MoreHorizontal />
                           </Button>
                         }
@@ -167,6 +171,7 @@ export function UptimePage() {
             </div>
           )}
         </Card>
+        {admin && <StatusPageSettings />}
       </div>
       <MonitorModal draft={edit} onClose={() => setEdit(null)} onSave={(d) => save.mutate(d)} saving={save.isPending} />
     </>
@@ -174,13 +179,13 @@ export function UptimePage() {
 }
 
 function SSLBadge({ m }: { m: Monitor }) {
-  if (!m.ssl_expires_at) return <span className="hidden w-24 md:block" />;
+  if (!m.ssl_expires_at) return <span className="hidden w-24 lg:block" />;
   const days = Math.floor((new Date(m.ssl_expires_at).getTime() - Date.now()) / 86_400_000);
   const tone = days < 0 ? "danger" : days <= m.ssl_warn_days ? "warning" : "neutral";
   return (
-    <span className="hidden w-24 justify-end md:flex" title={t("TLS certificate valid until {date}", { date: new Date(m.ssl_expires_at).toLocaleDateString(intlLocale()) })}>
+    <span className="ml-auto flex shrink-0 justify-end lg:ml-0 lg:w-24" title={t("TLS certificate valid until {date}", { date: new Date(m.ssl_expires_at).toLocaleDateString(intlLocale()) })}>
       <Badge tone={tone}>
-        <Lock className="size-3" /> {days < 0 ? t("expired") : t("{n} days", { n: days })}
+        <Lock /> {days < 0 ? t("expired") : t("{n} days", { n: days })}
       </Badge>
     </span>
   );
@@ -195,67 +200,65 @@ interface MonitorDetailResponse {
   uptime_90d: number | null;
 }
 
+const sectionLabel = "text-2xs font-semibold uppercase tracking-wider text-faint";
+
 function MonitorDetail({ id }: { id: number }) {
   const q = useQuery({ queryKey: ["monitor", id], queryFn: () => api.get<MonitorDetailResponse>(`/monitors/${id}`), refetchInterval: 30_000 });
   if (q.isLoading || !q.data)
     return (
-      <div className="px-5 pb-4">
+      <div className="border-t border-border bg-surface-2/40 px-4 py-4 sm:px-5">
         <Loading rows={2} />
       </div>
     );
   const d = q.data;
   const avg = d.checks.length ? Math.round(d.checks.filter((c) => c.ok).reduce((s, c) => s + c.response_ms, 0) / Math.max(1, d.checks.filter((c) => c.ok).length)) : 0;
   return (
-    <div className="space-y-5 border-t border-border bg-surface-2/30 px-5 py-4">
-      <div className="grid gap-3 sm:grid-cols-4">
+    <div className="space-y-5 border-t border-border bg-surface-2/40 px-4 py-4 sm:px-5 sm:py-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           [t("24 hours"), uptimeText(d.monitor.uptime_24h)],
           [t("7 days"), uptimeText(d.uptime_7d)],
           [t("30 days"), uptimeText(d.monitor.uptime_30d)],
           [t("Average response (24h)"), avg ? `${avg} ms` : "—"],
         ].map(([k, v]) => (
-          <div key={k} className="rounded-lg border border-border bg-surface px-3 py-2">
-            <div className="text-xs text-subtle">{k}</div>
-            <div className="text-base font-semibold tabular-nums">{v}</div>
+          <div key={k} className="rounded-lg border border-border bg-surface px-3.5 py-3 shadow-xs">
+            <div className="truncate text-xs text-subtle">{k}</div>
+            <div className="tabular mt-0.5 text-lg font-semibold tracking-[-0.02em]">{v}</div>
           </div>
         ))}
       </div>
       <div>
-        <div className="mb-1.5 flex items-center justify-between text-xs text-subtle">
-          <span>{t("Last 90 days")}</span>
-          <span>{uptimeText(d.uptime_90d)}</span>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <span className={sectionLabel}>{t("Last 90 days")}</span>
+          <span className="tabular text-xs font-medium text-muted">{uptimeText(d.uptime_90d)}</span>
         </div>
         <UptimeBars days={d.days} />
       </div>
       {d.checks.length > 0 && (
         <div>
-          <div className="mb-1.5 text-xs text-subtle">{t("Response time, last 24 hours")}</div>
-          <ResponseBars checks={d.checks.slice(-240)} className="h-16" />
+          <div className={cn(sectionLabel, "mb-2")}>{t("Response time, last 24 hours")}</div>
+          <ResponseBars checks={d.checks.slice(-240)} className="h-16 gap-0 sm:gap-0 lg:gap-px" />
         </div>
       )}
       <div>
-        <div className="mb-1.5 text-xs text-subtle">{t("Incidents")}</div>
+        <div className={cn(sectionLabel, "mb-2")}>{t("Incidents")}</div>
         {d.incidents.length === 0 ? (
-          <p className="text-xs text-muted">{t("No incidents in the last 90 days.")}</p>
+          <p className="flex items-center gap-2 text-[13px] text-subtle">
+            <CircleCheck className="size-4 shrink-0 text-success" />
+            {t("No incidents in the last 90 days.")}
+          </p>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>{t("Started")}</th>
-                <th>{t("Duration")}</th>
-                <th>{t("Cause")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.incidents.map((i) => (
-                <tr key={i.id}>
-                  <td className="whitespace-nowrap text-xs">{new Date(i.started_at).toLocaleString(intlLocale())}</td>
-                  <td className="whitespace-nowrap text-xs">{i.resolved_at ? duration(i.started_at, i.resolved_at) : <Badge tone="danger">{t("ongoing")}</Badge>}</td>
-                  <td className="text-xs text-muted">{i.error}</td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+            {d.incidents.map((i) => (
+              <div key={i.id} className="flex flex-col gap-1 px-3.5 py-2.5 text-xs sm:flex-row sm:items-center sm:gap-4">
+                <span className="flex shrink-0 items-center justify-between gap-3 sm:w-64">
+                  <span className="tabular font-medium">{new Date(i.started_at).toLocaleString(intlLocale())}</span>
+                  {i.resolved_at ? <span className="tabular text-subtle">{duration(i.started_at, i.resolved_at)}</span> : <Badge tone="danger">{t("ongoing")}</Badge>}
+                </span>
+                <span className="min-w-0 flex-1 break-words text-muted">{i.error}</span>
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>
@@ -278,15 +281,15 @@ function MonitorModal({ draft, onClose, onSave, saving }: { draft: Draft | null;
       footer={
         <>
           <Button onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" icon={<Save className="size-4" />} loading={saving} onClick={() => onSave(d)}>
+          <Button variant="primary" icon={<Save />} loading={saving} onClick={() => onSave(d)}>
             {t("Save")}
           </Button>
         </>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {withDomains.length > 0 && (
-          <Field label={t("Application")} hint={t("Optional: fills in the URL from its domain.")} className="md:col-span-2">
+          <Field label={t("Application")} hint={t("Optional: fills in the URL from its domain.")} className="sm:col-span-2">
             <Select
               value={d.application_id ?? 0}
               onChange={(e) => {
@@ -334,11 +337,11 @@ function MonitorModal({ draft, onClose, onSave, saving }: { draft: Draft | null;
         <Field label={t("Warn before the certificate expires (days)")} hint={t("0 turns the warning off.")}>
           <Input type="number" min={0} max={90} value={d.ssl_warn_days} onChange={(e) => set({ ssl_warn_days: Number(e.target.value) })} />
         </Field>
-        <div className="space-y-3 md:col-span-2">
+        <div className="space-y-3 rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 sm:col-span-2">
           <Switch checked={!!d.public} onChange={(v) => set({ public: v })} label={t("Show on the status page")} description={t("Only the name and the uptime are public, never the URL.")} />
           <Switch checked={!!d.enabled} onChange={(v) => set({ enabled: v })} label={t("Enabled")} />
         </div>
-        <p className="text-xs text-subtle md:col-span-2">{t("Alerts use the notification channels subscribed to monitor.down, monitor.up and monitor.ssl_expiring (Settings → Notifications).")}</p>
+        <p className="text-xs leading-relaxed text-subtle sm:col-span-2">{t("Alerts use the notification channels subscribed to monitor.down, monitor.up and monitor.ssl_expiring (Settings → Notifications).")}</p>
       </div>
     </Modal>
   );
@@ -375,21 +378,21 @@ function StatusPageSettings() {
         <>
           {on && (
             <a href="/status" target="_blank" rel="noreferrer">
-              <Button size="sm" icon={<ExternalLink className="size-3.5" />}>
+              <Button size="sm" icon={<ExternalLink />}>
                 {t("Open")}
               </Button>
             </a>
           )}
           {dirty && (
-            <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} loading={save.isPending} onClick={() => save.mutate(f)}>
+            <Button size="sm" variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate(f)}>
               {t("Save")}
             </Button>
           )}
         </>
       }
     >
-      <div className="grid gap-4 p-5 md:grid-cols-2">
-        <div className="md:col-span-2">
+      <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+        <div className="sm:col-span-2">
           <Switch checked={on} onChange={(v) => setF({ ...f, status_page_enabled: v ? "true" : "" })} label={t("Publish the status page")} />
         </div>
         {on && (
@@ -398,8 +401,8 @@ function StatusPageSettings() {
               <Input value={f.status_page_title} onChange={(e) => setF({ ...f, status_page_title: e.target.value })} placeholder={settings.data.instance_name || "Acme status"} />
             </Field>
             <CopyField label={t("Address")} value={link} />
-            <Field label={t("Description")} className="md:col-span-2">
-              <Textarea rows={2} value={f.status_page_description} onChange={(e) => setF({ ...f, status_page_description: e.target.value })} placeholder={t("Live status of our services.")} />
+            <Field label={t("Description")} className="sm:col-span-2">
+              <Textarea rows={2} className="min-h-16 font-sans text-[13px]" value={f.status_page_description} onChange={(e) => setF({ ...f, status_page_description: e.target.value })} placeholder={t("Live status of our services.")} />
             </Field>
           </>
         )}

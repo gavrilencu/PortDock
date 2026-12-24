@@ -1,16 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
+import { Info, KeyRound, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ApplicationDetail, BuildPack, BuildSuggestion, ComposeService, GitHubRepo } from "../lib/types";
-import { Button, Card, Field, Input, PasswordInput, SegmentedControl, Switch } from "../components/ui";
+import { Button, Card, Field, IconTile, Input, PasswordInput, SegmentedControl, Switch } from "../components/ui";
 import { BranchSelect, GitHubMark, RepoPicker, useGitHubApps } from "../components/github";
 import { AzureBranchSelect, AzureMark, AzureRepoPicker, ConnectAzureLink, useAzureConnections, type AzureSelection } from "../components/azure";
 import { BuildSettings, applySuggestion } from "../components/BuildSettings";
 import { t, tx } from "../lib/i18n";
 import { NewDeployKey, isSSHRepo } from "../components/gitssh";
+
+// The last row of a form: the switch on the left, the submit button on the right (stacked on a phone).
+const submitRow = "flex flex-col gap-4 border-t border-border pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between";
+const submitButton = "max-sm:h-11 max-sm:w-full max-sm:justify-center";
+const pickedRepo = "flex min-w-0 items-center gap-3 rounded-lg border border-accent/25 bg-accent-soft px-3.5 py-3";
+const notice = "flex items-start gap-2.5 rounded-lg border border-info/25 bg-info-soft px-3.5 py-3 text-xs leading-relaxed text-muted";
 
 /** Creates an application from GitHub, Azure DevOps, any Git URL, or a Docker image. */
 export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "image" | "compose"; envId: number; serverId: number; onCreated: (a: ApplicationDetail) => void }) {
@@ -131,14 +137,14 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
     return (
       <Card title={t("Docker image")} description={t("Deploy any public image, or a private one the server can pull.")}>
         <form
-          className="grid gap-5 p-5 md:grid-cols-2"
+          className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5"
           onSubmit={(e) => {
             e.preventDefault();
             create.mutate();
           }}
         >
-          <Field label={t("Image")} required hint={t("e.g. nginx:alpine, ghcr.io/acme/api:1.4.2")} className="md:col-span-2">
-            <Input required value={f.docker_image} onChange={(e) => set({ docker_image: e.target.value })} placeholder="ghcr.io/acme/app:latest" />
+          <Field label={t("Image")} required hint={t("e.g. nginx:alpine, ghcr.io/acme/api:1.4.2")} className="sm:col-span-2">
+            <Input required className="font-mono" value={f.docker_image} onChange={(e) => set({ docker_image: e.target.value })} placeholder="ghcr.io/acme/app:latest" />
           </Field>
           <Field label={t("Name")}>
             <Input value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="my-app" />
@@ -146,12 +152,12 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
           <Field label={t("Container port")}>
             <Input type="number" value={f.port} onChange={(e) => set({ port: Number(e.target.value) })} />
           </Field>
-          <Field label={t("Domains")} hint={t("Comma separated. TLS certificates are issued automatically.")} className="md:col-span-2">
+          <Field label={t("Domains")} hint={t("Comma separated. TLS certificates are issued automatically.")} className="sm:col-span-2">
             <Input value={f.domains} onChange={(e) => set({ domains: e.target.value })} placeholder="app.example.com" />
           </Field>
-          <div className="flex items-center justify-between gap-4 border-t border-border pt-5 md:col-span-2">
+          <div className={submitRow}>
             <Switch checked={f.deploy} onChange={(v) => set({ deploy: v })} label={t("Deploy immediately")} />
-            <Button type="submit" variant="primary" loading={create.isPending}>
+            <Button type="submit" variant="primary" className={submitButton} loading={create.isPending}>
               {t("Create application")}
             </Button>
           </div>
@@ -162,7 +168,7 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
   const ready = useGH ? repo && !picking : useAZ ? azRepo && !picking : true;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {newKey && <NewDeployKey app={newKey.app} publicKey={newKey.publicKey} deploy={newKey.deploy} onDone={() => onCreated(newKey.app)} />}
       <Card
         title={t("Source")}
@@ -213,13 +219,13 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
       >
         {useGH ? (
           repo && !picking ? (
-            <div className="grid gap-4 p-5 md:grid-cols-3">
-              <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 md:col-span-3">
-                <img src={repo.owner_avatar} alt="" className="size-8 rounded-full border border-border" />
+            <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-3">
+              <div className={`${pickedRepo} md:col-span-3`}>
+                <img src={repo.owner_avatar} alt="" className="size-9 shrink-0 rounded-full border border-border" />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
-                    {repo.full_name}
-                    {repo.private && <Lock className="size-3 text-faint" />}
+                  <div className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
+                    <span className="truncate">{repo.full_name}</span>
+                    {repo.private && <Lock className="size-3 shrink-0 text-faint" />}
                   </div>
                   <div className="truncate text-xs text-subtle">{repo.description || t("No description")}</div>
                 </div>
@@ -233,7 +239,7 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
               <Field label={t("Root directory")} hint={t("For monorepos, e.g. /apps/web")}>
                 <Input value={f.base_directory} onChange={(e) => set({ base_directory: e.target.value || "/" })} />
               </Field>
-              <div className="flex items-end pb-1">
+              <div className="flex md:pt-7">
                 <Switch checked={f.auto_deploy} onChange={(v) => set({ auto_deploy: v })} label={t("Deploy on push")} description={t("Build every new commit on this branch.")} />
               </div>
             </div>
@@ -250,13 +256,13 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
           )
         ) : useAZ ? (
           azRepo && !picking ? (
-            <div className="grid gap-4 p-5 md:grid-cols-3">
-              <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 md:col-span-3">
-                <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-[#0078d4]">
+            <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-3">
+              <div className={`${pickedRepo} md:col-span-3`}>
+                <IconTile tone="neutral" size="sm" className="size-9 text-[#0078d4]">
                   <AzureMark />
-                </span>
+                </IconTile>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium">
+                  <div className="truncate text-[13px] font-medium">
                     {azRepo.project.name} / {azRepo.name}
                   </div>
                   <div className="truncate text-xs text-subtle">{azRepo.remote_url}</div>
@@ -271,7 +277,7 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
               <Field label={t("Root directory")} hint={t("For monorepos, e.g. /apps/web")}>
                 <Input value={f.base_directory} onChange={(e) => set({ base_directory: e.target.value || "/" })} />
               </Field>
-              <div className="flex items-end pb-1">
+              <div className="flex md:pt-7">
                 <Switch checked={f.auto_deploy} onChange={(v) => set({ auto_deploy: v })} label={t("Deploy on push")} description={t("Build every new commit on this branch.")} />
               </div>
             </div>
@@ -288,8 +294,8 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
             />
           )
         ) : (
-          <div className="grid gap-4 p-5 md:grid-cols-2">
-            <Field label={t("Repository URL")} required className="md:col-span-2">
+          <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+            <Field label={t("Repository URL")} required className="sm:col-span-2">
               <Input required value={f.git_repository} onChange={(e) => set({ git_repository: e.target.value })} placeholder="https://gitlab.com/acme/web.git · git@gitlab.corp:team/web.git" />
             </Field>
             <Field label={t("Branch")}>
@@ -298,10 +304,11 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
             <Field label={t("Root directory")}>
               <Input value={f.base_directory} onChange={(e) => set({ base_directory: e.target.value || "/" })} />
             </Field>
-            <div className="space-y-3 md:col-span-2">
+            <div className="space-y-3 sm:col-span-2">
               {isSSHRepo(f.git_repository) ? (
-                <p className="rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 text-xs text-muted">
-                  {t("Cloned over SSH: PortDock generates a deploy key for this application and shows it after you create it, to add to the repository.")}
+                <p className={notice}>
+                  <KeyRound className="mt-0.5 size-4 shrink-0 text-info" />
+                  <span className="min-w-0">{t("Cloned over SSH: PortDock generates a deploy key for this application and shows it after you create it, to add to the repository.")}</span>
                 </p>
               ) : (
                 <>
@@ -311,15 +318,18 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
               )}
             </div>
             {!hasGitHub && !hasAzure && (
-              <div className="rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 text-xs text-muted md:col-span-2">
-                {tx("Tip: {github} or {azure} to browse repositories and deploy automatically on every push.", {
-                  github: (
-                    <Link to="/settings?tab=git" className="font-medium text-fg underline">
-                      {t("connect GitHub")}
-                    </Link>
-                  ),
-                  azure: <ConnectAzureLink />,
-                })}
+              <div className={`${notice} sm:col-span-2`}>
+                <Info className="mt-0.5 size-4 shrink-0 text-info" />
+                <span className="min-w-0">
+                  {tx("Tip: {github} or {azure} to browse repositories and deploy automatically on every push.", {
+                    github: (
+                      <Link to="/settings?tab=git" className="font-medium text-fg underline">
+                        {t("connect GitHub")}
+                      </Link>
+                    ),
+                    azure: <ConnectAzureLink />,
+                  })}
+                </span>
               </div>
             )}
           </div>
@@ -329,7 +339,7 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
       {ready && (
         <>
           <Card title={t("Build & runtime")} description={detect.isFetching ? t("Analyzing repository…") : t("How the application is built and started.")}>
-            <div className="p-5">
+            <div className="p-4 sm:p-5">
               <BuildSettings
                 value={f}
                 suggestion={useGH || useAZ ? detect.data : null}
@@ -342,7 +352,7 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
           </Card>
           <Card title={t("Application")}>
             <form
-              className="grid gap-4 p-5 md:grid-cols-2"
+              className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 create.mutate();
@@ -358,9 +368,9 @@ export function AppForm({ kind, envId, serverId, onCreated }: { kind: "git" | "i
                   <Input value={f.domains} onChange={(e) => set({ domains: e.target.value })} placeholder="app.example.com" />
                 </Field>
               )}
-              <div className="flex items-center justify-between gap-4 border-t border-border pt-5 md:col-span-2">
+              <div className={submitRow}>
                 <Switch checked={f.deploy} onChange={(v) => set({ deploy: v })} label={t("Deploy immediately")} />
-                <Button type="submit" variant="primary" loading={create.isPending} disabled={f.build_pack === "shell" && !f.start_command}>
+                <Button type="submit" variant="primary" className={submitButton} loading={create.isPending} disabled={f.build_pack === "shell" && !f.start_command}>
                   {f.deploy ? t("Create & deploy") : t("Create application")}
                 </Button>
               </div>
@@ -385,17 +395,17 @@ function ServiceDomains({
   const set = (name: string, patch: Partial<{ domain: string; port: string }>) =>
     onChange({ ...value, [name]: { ...(value[name] ?? { domain: "", port: "" }), ...patch } });
   return (
-    <div className="space-y-2 md:col-span-2">
+    <div className="space-y-2.5 sm:col-span-2">
       <div>
         <div className="text-[13px] font-medium">{t("Domains per service")}</div>
-        <p className="mt-0.5 text-xs text-subtle">
+        <p className="mt-1 text-xs leading-relaxed text-subtle">
           {t("Give each public service of docker-compose.yml its own domain, e.g. the frontend on app.example.com and the backend on api.example.com. Leave databases and workers empty.")}
         </p>
       </div>
-      <div className="divide-y divide-border rounded-lg border border-border">
+      <div className="divide-y divide-border overflow-hidden rounded-lg border border-border">
         {services.map((s) => (
-          <div key={s.name} className="grid items-center gap-2 px-3 py-2.5 sm:grid-cols-[10rem_1fr_7rem]">
-            <span className="truncate font-mono text-[13px]" title={s.name}>
+          <div key={s.name} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-center gap-2 px-3.5 py-3 sm:grid-cols-[10rem_minmax(0,1fr)_7rem]">
+            <span className="truncate font-mono text-xs font-medium max-sm:col-span-2" title={s.name}>
               {s.name}
             </span>
             <Input value={value[s.name]?.domain ?? ""} onChange={(e) => set(s.name, { domain: e.target.value })} placeholder={`${s.name}.example.com`} aria-label={t("Domain of {service}", { service: s.name })} />

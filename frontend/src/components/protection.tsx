@@ -42,7 +42,7 @@ export function ProtectionCard({ app }: { app: ApplicationDetail }) {
     },
     onError: (e) => toast.error(e.message),
   });
-  if (q.isLoading) return <Loading />;
+  if (q.isLoading) return <Loading rows={2} />;
   if (q.error) return <ErrorBox error={q.error} />;
   const readOnly = !app.access.can_write;
   const setUser = (i: number, patch: Partial<UserRow>) => setUsers(users.map((u, j) => (j === i ? { ...u, ...patch } : u)));
@@ -51,16 +51,16 @@ export function ProtectionCard({ app }: { app: ApplicationDetail }) {
     <Card
       title={
         <span className="flex items-center gap-2">
-          <ShieldCheck className="size-4" />
+          <ShieldCheck className="size-4 text-accent" />
           {t("Access protection")}
         </span>
       }
       description={t("Restrict who reaches this application, on all its domains and previews. Applied by the proxy before any request reaches the application.")}
     >
-      <fieldset disabled={readOnly} className="grid gap-5 p-5 md:grid-cols-2">
+      <fieldset disabled={readOnly} className="grid min-w-0 gap-4 p-4 sm:grid-cols-2 sm:p-5">
         <Field
           label={t("Sign-in")}
-          className="md:col-span-2"
+          className="sm:col-span-2"
           hint={
             f.auth === "sso"
               ? t("Visitors sign in with PortDock (and your single sign-on provider, when configured). The application receives X-Forwarded-User, X-Forwarded-Email and X-Forwarded-Name; /_portdock/logout signs out.")
@@ -89,24 +89,26 @@ export function ProtectionCard({ app }: { app: ApplicationDetail }) {
           </>
         )}
         {f.auth === "password" && (
-          <div className="space-y-2 md:col-span-2">
+          <div className="space-y-3 rounded-lg border border-border bg-surface-2/50 p-4 sm:col-span-2">
             <div className="text-[13px] font-medium">{t("Users")}</div>
             {users.map((u, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <Input className="w-48" value={u.user} disabled={u.stored} onChange={(e) => setUser(i, { user: e.target.value })} placeholder={t("user name")} />
+              // On a phone the name and the remove button share a line and the password goes under them.
+              <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
+                <Input className="sm:w-48" value={u.user} disabled={u.stored} onChange={(e) => setUser(i, { user: e.target.value })} placeholder={t("user name")} />
+                <div className="min-w-0 max-sm:row-start-2 sm:w-64">
                 <PasswordInput
-                  className="w-64"
                   value={u.password}
                   onChange={(e) => setUser(i, { password: e.target.value })}
                   placeholder={u.stored ? t("unchanged") : t("password (8+ characters)")}
                   autoComplete="new-password"
                 />
-                <Button size="icon-sm" variant="ghost" title={t("Remove")} aria-label={t("Remove")} onClick={() => setUsers(users.filter((_, j) => j !== i))}>
+                </div>
+                <Button size="icon" variant="ghost" className="max-sm:col-start-2 max-sm:row-start-1" title={t("Remove")} aria-label={t("Remove")} onClick={() => setUsers(users.filter((_, j) => j !== i))}>
                   <Trash2 className="text-danger" />
                 </Button>
               </div>
             ))}
-            <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setUsers([...users, { user: "", password: "", stored: false }])}>
+            <Button icon={<Plus />} onClick={() => setUsers([...users, { user: "", password: "", stored: false }])}>
               {t("Add user")}
             </Button>
           </div>
@@ -128,8 +130,8 @@ export function ProtectionCard({ app }: { app: ApplicationDetail }) {
           <Input type="number" min={0} value={f.rate_burst} onChange={(e) => setF({ ...f, rate_burst: Number(e.target.value) })} />
         </Field>
         {!readOnly && (
-          <div className="flex justify-end md:col-span-2">
-            <Button variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate()}>
+          <div className="flex justify-end border-t border-border pt-4 sm:col-span-2">
+            <Button variant="primary" className="max-sm:h-10 max-sm:w-full max-sm:justify-center" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate()}>
               {t("Save")}
             </Button>
           </div>

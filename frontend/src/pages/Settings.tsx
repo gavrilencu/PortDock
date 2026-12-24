@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowUpCircle, Ban, Bell, Bot, Boxes, Braces, FileCheck, FileKey2, Cloud, Gauge, GitBranch, Link2, Link2Off, Network, Eye, Info, EyeOff, KeyRound, LockKeyhole, LogOut, MoreHorizontal, Plus, RefreshCw, Save, Send, Settings2, ShieldCheck, ShieldOff, Terminal as TerminalIcon, Trash2, User as UserIcon, Users, Vault, Library, Import } from "lucide-react";
+import { Activity, ArrowUpCircle, Ban, Bell, Bot, Boxes, Braces, ChevronsUpDown, CircleAlert, FileCheck, FileKey2, Cloud, Gauge, GitBranch, Link2, Link2Off, Network, Eye, Info, EyeOff, KeyRound, LockKeyhole, LogOut, MoreHorizontal, Plus, RefreshCw, Save, Send, Settings2, ShieldCheck, ShieldOff, Terminal as TerminalIcon, Trash2, User as UserIcon, Users, Vault, Library, Import } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { APIToken, DNSStatus, LoginProviders, NotificationChannel, Settings, SSHKey, User, UserIdentity } from "../lib/types";
@@ -10,9 +10,9 @@ import { useUser } from "../components/Layout";
 import { GitSourcesSettings } from "../components/github";
 import { AzureDevOpsSettings } from "../components/azure";
 import { GitHostKeys } from "../components/gitssh";
-import { Badge, Button, Card, CopyField, Empty, ErrorBox, Field, Input, Loading, Menu, MenuItem, MenuSeparator, Modal, PageHeader, PasswordInput, Select, Switch, Table, useConfirm } from "../components/ui";
+import { Avatar, Badge, Button, Card, CopyButton, CopyField, Empty, ErrorBox, Field, IconTile, Input, Loading, Menu, MenuItem, MenuLabel, MenuSeparator, Modal, PageHeader, PasswordInput, Select, Switch, Textarea, useConfirm } from "../components/ui";
 import { SecuritySettings } from "../components/security";
-import { AuthenticationSettings } from "../components/sso";
+import { AuthenticationSettings, ProviderMark } from "../components/sso";
 import { RegistriesSettings } from "../components/registries";
 import { AuditLog } from "../components/audit";
 import { CertificatesSettings } from "../components/certificates";
@@ -29,7 +29,7 @@ import { McpCard } from "../components/mcp";
 import { SecretStoresSettings } from "../components/secretstores";
 import { CatalogsSettings } from "../components/servicecatalog";
 import { ImportSettings } from "../components/migrate";
-import { timeAgo } from "../lib/utils";
+import { cn, timeAgo } from "../lib/utils";
 import { isLocale, LOCALES, t, tk, useLocale } from "../lib/i18n";
 import { useChangeLocale } from "../components/LanguagePicker";
 
@@ -86,31 +86,69 @@ export function SettingsPage() {
   ];
   // Organization tabs read admin-only endpoints: a member opening one by URL gets the profile.
   const tab: Tab = groups.some((g) => g.items.some((i) => i.id === requested && !i.hidden)) ? requested : "profile";
+  const shown = groups.map((g) => ({ ...g, items: g.items.filter((i) => !i.hidden) })).filter((g) => g.items.length > 0);
+  const currentGroup = shown.find((g) => g.items.some((i) => i.id === tab));
+  const current = currentGroup?.items.find((i) => i.id === tab);
   return (
     <>
-      <PageHeader title={t("Settings")} subtitle={t("Manage your account, organization and security preferences.")} />
-      <div className="grid gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
-        <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:gap-5 lg:overflow-visible">
-          {groups.map((g) => (
-            <div key={g.label} className="flex gap-1 lg:block">
-              <div className="mb-1 hidden px-2 text-2xs font-medium uppercase tracking-wider text-faint lg:block">{g.label}</div>
-              {g.items
-                .filter((i) => !i.hidden)
-                .map((i) => (
-                  <button
-                    key={i.id}
-                    onClick={() => setParams({ tab: i.id })}
-                    className={`flex h-8 w-full items-center gap-2.5 whitespace-nowrap rounded-md px-2 text-left text-[13px] font-medium transition-colors [&_svg]:size-4 ${
-                      tab === i.id ? "bg-surface-2 text-fg [&_svg]:text-fg" : "text-muted hover:bg-surface-2/60 hover:text-fg [&_svg]:text-faint"
-                    }`}
-                  >
-                    {i.icon}
-                    {i.label}
-                  </button>
+      <PageHeader icon={<Settings2 />} title={t("Settings")} subtitle={t("Manage your account, organization and security preferences.")} />
+      <div className="grid gap-4 sm:gap-6 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)] xl:gap-8">
+        {/* Phones and tablets: a section picker, so two dozen sections never push the content away. */}
+        <Menu
+          align="start"
+          className="lg:hidden"
+          trigger={
+            <button
+              type="button"
+              className="flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2 text-left shadow-card transition-colors hover:border-border-strong focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
+            >
+              <IconTile size="sm">{current?.icon}</IconTile>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-2xs font-semibold uppercase tracking-wider text-faint">{currentGroup?.label}</span>
+                <span className="block truncate text-sm font-semibold text-fg">{current?.label}</span>
+              </span>
+              <ChevronsUpDown className="size-4 shrink-0 text-subtle" />
+            </button>
+          }
+        >
+          <div className="w-[min(20rem,calc(100vw-2.75rem))]">
+            {shown.map((g) => (
+              <div key={g.label}>
+                <MenuLabel>{g.label}</MenuLabel>
+                {g.items.map((i) => (
+                  <MenuItem key={i.id} icon={<span className={cn("flex", tab === i.id && "text-accent")}>{i.icon}</span>} active={tab === i.id} onClick={() => setParams({ tab: i.id })}>
+                    <span className={cn(tab === i.id && "font-semibold text-accent")}>{i.label}</span>
+                  </MenuItem>
                 ))}
+              </div>
+            ))}
+          </div>
+        </Menu>
+
+        {/* Desktop: the grouped side navigation, which stays in view while the content scrolls. */}
+        <nav className="scroll-subtle hidden max-h-[calc(100dvh-6rem)] self-start overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-card lg:sticky lg:top-4 lg:block">
+          {shown.map((g, gi) => (
+            <div key={g.label} className={cn(gi > 0 && "mt-2 border-t border-border pt-2")}>
+              <div className="px-2.5 pb-1 pt-1.5 text-2xs font-semibold uppercase tracking-wider text-faint">{g.label}</div>
+              {g.items.map((i) => (
+                <button
+                  key={i.id}
+                  type="button"
+                  aria-current={tab === i.id ? "page" : undefined}
+                  onClick={() => setParams({ tab: i.id })}
+                  className={cn(
+                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] font-medium transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] [&_svg]:size-4 [&_svg]:shrink-0",
+                    tab === i.id ? "bg-accent-soft font-semibold text-accent [&_svg]:text-accent" : "text-muted hover:bg-surface-2 hover:text-fg [&_svg]:text-faint",
+                  )}
+                >
+                  {i.icon}
+                  <span className="truncate">{i.label}</span>
+                </button>
+              ))}
             </div>
           ))}
         </nav>
+
         <div className="min-w-0">
           {tab === "profile" && <Profile />}
           {tab === "security" && <SecuritySettings />}
@@ -124,7 +162,7 @@ export function SettingsPage() {
           {tab === "general" && <General />}
           {tab === "users" && <Team />}
           {tab === "git" && (
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-6">
               <GitSourcesSettings />
               <AzureDevOpsSettings />
               <GitHostKeys />
@@ -151,6 +189,11 @@ function useSettings() {
   return useQuery({ queryKey: ["settings"], queryFn: () => api.get<Settings>("/settings") });
 }
 
+/** The footer of a form card: its submit button, full width on phones. */
+function CardFooter({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col-reverse gap-2 border-t border-border bg-surface-2/40 px-4 py-3 sm:flex-row sm:justify-end sm:px-5 max-sm:[&>button]:w-full max-sm:[&>button]:justify-center">{children}</div>;
+}
+
 function Profile() {
   const user = useUser();
   const qc = useQueryClient();
@@ -165,9 +208,19 @@ function Profile() {
     onError: (e) => toast.error(e.message),
   });
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card title={t("Your profile")}>
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="flex items-center gap-3.5 border-b border-border bg-surface-2/40 px-4 py-4 sm:px-5">
+          <Avatar name={user.name || user.email} className="size-12 text-sm" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="min-w-0 truncate text-[15px] font-semibold">{user.name}</span>
+              <Badge tone={user.role === "member" ? "neutral" : "accent"}>{user.role === "owner" ? t("Owner") : user.role === "admin" ? t("Admin") : t("Member")}</Badge>
+            </div>
+            <div className="truncate text-[13px] text-subtle">{user.email}</div>
+          </div>
+        </div>
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label={t("Name")}>
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           </Field>
@@ -186,12 +239,12 @@ function Profile() {
           <Field label={t("New password")}>
             <PasswordInput value={f.new_password} onChange={(e) => setF({ ...f, new_password: e.target.value })} />
           </Field>
-          <div className="flex justify-end md:col-span-2">
-            <Button variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate()}>
-              {t("Save")}
-            </Button>
-          </div>
         </div>
+        <CardFooter>
+          <Button variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate()}>
+            {t("Save")}
+          </Button>
+        </CardFooter>
       </Card>
       <SingleSignOnCard user={user} />
       <LanguageCard />
@@ -230,19 +283,20 @@ function SingleSignOnCard({ user }: { user: User }) {
   const onlyWay = !user.has_password && !user.auth_source.startsWith("ldap:") && (identities.data?.length ?? 0) <= 1;
   return (
     <Card title={t("Single sign-on")} description={t("Connect an identity provider to sign in to this account with it. Providers are never connected automatically to owner and administrator accounts.")}>
-      <div className="divide-y divide-border">
+      <ul className="divide-y divide-border">
         {list.map((p) => {
           const link = identities.data?.find((i) => i.slug === p.slug);
           return (
-            <div key={p.slug} className="flex flex-wrap items-center gap-3 px-5 py-3">
+            <li key={p.slug} className="flex items-center gap-3 px-4 py-3.5 sm:px-5">
+              <ProviderMark kind={p.kind} name={p.name} className="size-9 text-xs" />
               <div className="min-w-0 flex-1">
-                <div className="font-medium">{p.name}</div>
-                <div className="text-xs text-muted">{link ? t("Connected as {email}", { email: link.email }) : t("Not connected")}</div>
+                <div className="truncate text-[13px] font-medium">{p.name}</div>
+                <div className={cn("truncate text-xs", link ? "text-success" : "text-subtle")}>{link ? t("Connected as {email}", { email: link.email }) : t("Not connected")}</div>
               </div>
               {link ? (
                 <Button
                   size="sm"
-                  icon={<Link2Off className="size-3.5" />}
+                  icon={<Link2Off />}
                   disabled={onlyWay}
                   title={onlyWay ? t("This is the only way to sign in to your account; set a password first.") : undefined}
                   loading={unlink.isPending}
@@ -251,14 +305,14 @@ function SingleSignOnCard({ user }: { user: User }) {
                   {t("Disconnect")}
                 </Button>
               ) : (
-                <Button size="sm" icon={<Link2 className="size-3.5" />} onClick={() => (location.href = `/api/auth/sso/${p.slug}/start?link=1`)}>
+                <Button size="sm" variant="primary" icon={<Link2 />} onClick={() => (location.href = `/api/auth/sso/${p.slug}/start?link=1`)}>
                   {t("Connect")}
                 </Button>
               )}
-            </div>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </Card>
   );
 }
@@ -268,9 +322,9 @@ function LanguageCard() {
   const change = useChangeLocale();
   return (
     <Card title={t("Interface language")} description={t("Saved for your account and used on every device.")}>
-      <div className="p-5">
-        <Field label={t("Language")}>
-          <Select className="max-w-xs" value={locale} onChange={(e) => isLocale(e.target.value) && change(e.target.value)}>
+      <div className="p-4 sm:p-5">
+        <Field label={t("Language")} className="sm:max-w-xs">
+          <Select value={locale} onChange={(e) => isLocale(e.target.value) && change(e.target.value)}>
             {LOCALES.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.label}
@@ -283,12 +337,32 @@ function LanguageCard() {
   );
 }
 
+/** A public address of the instance, hidden until asked for (it shows on shared screens otherwise). */
+function AddressInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input className="pr-10 font-mono text-xs" type={show ? "text" : "password"} value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder={placeholder} />
+      <button type="button" tabIndex={-1} onClick={() => setShow(!show)} className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-subtle hover:bg-surface-2 hover:text-fg">
+        {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+      </button>
+    </div>
+  );
+}
+
+/** A switch with its explanation, in a bordered tile. */
+function SwitchTile({ checked, onChange, label, description }: { checked: boolean; onChange: (v: boolean) => void; label: string; description: string }) {
+  return (
+    <div className="rounded-lg border border-border bg-surface-2/40 p-3.5">
+      <Switch checked={checked} onChange={onChange} label={label} description={description} />
+    </div>
+  );
+}
+
 function General() {
   const qc = useQueryClient();
   const { data, isLoading } = useSettings();
   const [f, setF] = useState<Partial<Settings>>({});
-  const [showV4, setShowV4] = useState(false);
-  const [showV6, setShowV6] = useState(false);
   useEffect(() => data && setF(data), [data]);
   const zones = useMemo(() => {
     try {
@@ -345,18 +419,18 @@ function General() {
   const dirty = JSON.stringify(f) !== JSON.stringify(data);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card title={t("General")} description={t("How this PortDock instance is identified and reached.")}>
-        <div className="grid gap-5 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
           <Field
             label={t("URL")}
             hint={
               <>
                 {t("The dashboard is served on this domain by Traefik with a Let's Encrypt certificate. Point its DNS record to this server.")}
                 {dns.data && (
-                  <span className="mt-1.5 flex items-center gap-1.5">
+                  <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
                     <DNSBadge d={{ dns_status: dns.data.status, dns_detail: dns.data.detail, dns_checked_at: "" }} />
-                    <span className="text-subtle">{dns.data.detail}</span>
+                    <span className="min-w-0 break-words text-subtle">{dns.data.detail}</span>
                   </span>
                 )}
               </>
@@ -384,7 +458,10 @@ function General() {
           </Field>
         </div>
         {data!.instance_route_error && (
-          <div className="border-t border-border bg-warning-soft px-5 py-3 text-xs text-warning">{t("Dashboard routing: {error}", { error: data!.instance_route_error })}</div>
+          <div className="flex gap-3 border-t border-warning/25 bg-warning-soft px-4 py-3 text-xs leading-relaxed text-warning sm:px-5">
+            <CircleAlert className="mt-0.5 size-4 shrink-0" />
+            <span className="min-w-0 break-words">{t("Dashboard routing: {error}", { error: data!.instance_route_error })}</span>
+          </div>
         )}
       </Card>
 
@@ -397,47 +474,41 @@ function General() {
           </Button>
         }
       >
-        <div className="grid gap-5 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
           <Field label={t("Instance public IPv4")}>
-            <div className="relative">
-              <Input className="pr-9 font-mono text-xs" type={showV4 ? "text" : "password"} value={f.public_ipv4 ?? ""} onChange={(e) => setF({ ...f, public_ipv4: e.target.value.trim() })} placeholder="203.0.113.10" />
-              <button type="button" onClick={() => setShowV4(!showV4)} className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-subtle hover:text-fg">
-                {showV4 ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-            </div>
+            <AddressInput value={f.public_ipv4 ?? ""} onChange={(v) => setF({ ...f, public_ipv4: v })} placeholder="203.0.113.10" />
           </Field>
           <Field label={t("Instance public IPv6")}>
-            <div className="relative">
-              <Input className="pr-9 font-mono text-xs" type={showV6 ? "text" : "password"} value={f.public_ipv6 ?? ""} onChange={(e) => setF({ ...f, public_ipv6: e.target.value.trim() })} placeholder="2001:db8::1" />
-              <button type="button" onClick={() => setShowV6(!showV6)} className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-subtle hover:text-fg">
-                {showV6 ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-              </button>
-            </div>
+            <AddressInput value={f.public_ipv6 ?? ""} onChange={(v) => setF({ ...f, public_ipv6: v })} placeholder="2001:db8::1" />
           </Field>
         </div>
       </Card>
 
       <Card title={t("Proxy & maintenance")}>
-        <div className="grid gap-5 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:gap-5 sm:p-5">
           <Field label={t("Let's Encrypt email")} hint={t("Receives certificate expiry notices. Recreate proxies after changing.")}>
             <Input value={f.acme_email ?? ""} onChange={(e) => setF({ ...f, acme_email: e.target.value })} placeholder="ops@example.com" />
           </Field>
           <Field label={t("Version")}>
             <Input value={data!.version} disabled />
           </Field>
-          <Switch checked={f.auto_cleanup !== "false"} onChange={(v) => setF({ ...f, auto_cleanup: v ? "true" : "false" })} label={t("Automatic cleanup")} description={t("Daily prune of build cache (>72h) and dangling images on all servers.")} />
-          <Switch checked={f.proxy_dashboard === "true"} onChange={(v) => setF({ ...f, proxy_dashboard: v ? "true" : "false" })} label={t("Traefik dashboard")} description={t("Expose the Traefik dashboard on 127.0.0.1:8080 of each server.")} />
+          <SwitchTile checked={f.auto_cleanup !== "false"} onChange={(v) => setF({ ...f, auto_cleanup: v ? "true" : "false" })} label={t("Automatic cleanup")} description={t("Daily prune of build cache (>72h) and dangling images on all servers.")} />
+          <SwitchTile checked={f.proxy_dashboard === "true"} onChange={(v) => setF({ ...f, proxy_dashboard: v ? "true" : "false" })} label={t("Traefik dashboard")} description={t("Expose the Traefik dashboard on 127.0.0.1:8080 of each server.")} />
         </div>
       </Card>
 
-      <div className="sticky bottom-4 z-10 flex justify-end">
-        <Button variant="primary" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()} className="shadow-pop">
+      {/* Stays in view while the three cards scroll: above the bottom navigation on phones, and left of the assistant button. */}
+      <div className="pointer-events-none sticky bottom-20 z-10 flex justify-end pr-16 md:bottom-5">
+        <Button variant="primary" size="lg" icon={<Save />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()} className="pointer-events-auto shadow-pop">
           {t("Save settings")}
         </Button>
       </div>
     </div>
   );
 }
+
+// The columns of the member list when the card is wide enough; narrower, each member is a stacked row.
+const memberCols = "@3xl:grid @3xl:grid-cols-[minmax(0,1.5fr)_8.5rem_minmax(0,1fr)_6.5rem_2rem] @3xl:items-center @3xl:gap-4";
 
 function Team() {
   const qc = useQueryClient();
@@ -478,184 +549,192 @@ function Team() {
   if (users.isLoading) return <Loading />;
   if (users.error) return <ErrorBox error={users.error} />;
   return (
-    <div className="space-y-6">
-    <Card
-      title={t("Team members")}
-      description={t("Admins manage servers, settings and users. Members manage projects and resources.")}
-      actions={
-        <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setInvite({ name: "", email: "", password: "", role: "member" })}>
-          {t("Add member")}
-        </Button>
-      }
-    >
-      <Table>
-        <thead>
-          <tr>
-            <th>{t("User")}</th>
-            <th>{t("Role")}</th>
-            <th>{t("Security")}</th>
-            <th>{t("Last sign-in")}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {users.data!.filter((u) => !u.service_account).map((u) => (
-            <tr key={u.id}>
-              <td className={u.disabled ? "opacity-60" : undefined}>
-                <div className="font-medium">
-                  {u.name} {u.id === me.id && <Badge>{t("you")}</Badge>} {u.disabled && <Badge tone="danger">{t("Disabled")}</Badge>}
+    <div className="space-y-4 sm:space-y-6">
+      <Card
+        className="@container"
+        title={t("Team members")}
+        description={t("Admins manage servers, settings and users. Members manage projects and resources.")}
+        actions={
+          <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setInvite({ name: "", email: "", password: "", role: "member" })}>
+            {t("Add member")}
+          </Button>
+        }
+      >
+        <div className={cn("hidden h-10 border-b border-border bg-surface-2/70 px-5 text-2xs font-semibold uppercase tracking-wider text-subtle", memberCols)}>
+          <span>{t("User")}</span>
+          <span>{t("Role")}</span>
+          <span>{t("Security")}</span>
+          <span>{t("Last sign-in")}</span>
+          <span />
+        </div>
+        <ul className="divide-y divide-border">
+          {users.data!
+            .filter((u) => !u.service_account)
+            .map((u) => (
+              <li key={u.id} className={cn("relative px-4 py-3.5 sm:px-5", memberCols)}>
+                <div className={cn("flex min-w-0 items-center gap-3 pr-10 @3xl:pr-0", u.disabled && "opacity-60")}>
+                  <Avatar name={u.name || u.email} />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 truncate text-[13px] font-medium">{u.name}</span>
+                      {u.id === me.id && <Badge>{t("you")}</Badge>}
+                      {u.disabled && <Badge tone="danger">{t("Disabled")}</Badge>}
+                    </div>
+                    <div className="truncate text-xs text-subtle">{u.email}</div>
+                  </div>
                 </div>
-                <div className="text-xs text-muted">{u.email}</div>
-              </td>
-              <td>
-                {u.role === "owner" ? (
-                  <Badge tone="accent">{t("Owner")}</Badge>
-                ) : (
-                  <Select value={u.role} onChange={(e) => update.mutate({ id: u.id, role: e.target.value })} className="h-8 w-32">
-                    <option value="admin">{t("admin")}</option>
-                    <option value="member">{t("member")}</option>
-                  </Select>
-                )}
-              </td>
-              <td>
-                <div className="flex flex-wrap gap-1">
-                  {u.totp_enabled ? (
-                    <Badge tone="success">
-                      <ShieldCheck /> 2FA
-                    </Badge>
-                  ) : (
-                    <Badge tone={u.auth_source ? "neutral" : "warning"}>
-                      <ShieldOff /> {t("No 2FA")}
-                    </Badge>
-                  )}
-                  {u.auth_source && <Badge tone="info">SSO · {u.auth_source}</Badge>}
+                {/* Stacked: role, security and last sign-in share a wrapped line under the name. */}
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 pl-11 @3xl:contents">
+                  <div>
+                    {u.role === "owner" ? (
+                      <Badge tone="accent">{t("Owner")}</Badge>
+                    ) : (
+                      <Select value={u.role} onChange={(e) => update.mutate({ id: u.id, role: e.target.value })} className="w-32">
+                        <option value="admin">{t("admin")}</option>
+                        <option value="member">{t("member")}</option>
+                      </Select>
+                    )}
+                  </div>
+                  <div className="flex min-w-0 flex-wrap gap-1">
+                    {u.totp_enabled ? (
+                      <Badge tone="success">
+                        <ShieldCheck /> 2FA
+                      </Badge>
+                    ) : (
+                      <Badge tone={u.auth_source ? "neutral" : "warning"}>
+                        <ShieldOff /> {t("No 2FA")}
+                      </Badge>
+                    )}
+                    {u.auth_source && <Badge tone="info">SSO · {u.auth_source}</Badge>}
+                  </div>
+                  <div className="w-full text-xs text-subtle @3xl:w-auto">
+                    <span className="text-faint @3xl:hidden">{t("Last sign-in")} · </span>
+                    {u.last_login_at ? timeAgo(u.last_login_at) : t("Never")}
+                  </div>
                 </div>
-              </td>
-              <td className="text-xs text-muted">{u.last_login_at ? timeAgo(u.last_login_at) : t("Never")}</td>
-              <td className="text-right">
-                {u.id !== me.id && (u.role !== "owner" || me.role === "owner") && (
-                  <Menu
-                    trigger={
-                      <Button size="icon-sm" variant="ghost" aria-label={t("Actions")}>
-                        <MoreHorizontal />
-                      </Button>
-                    }
-                  >
-                    <MenuItem
-                      icon={<LogOut />}
-                      onClick={async () =>
-                        (await confirm({ title: t("Sign {name} out everywhere?", { name: u.name }), confirmText: t("Sign out") })) && action.mutate({ id: u.id, path: "sessions/revoke", done: t("All sessions signed out") })
+                <div className="absolute right-2 top-3 @3xl:static @3xl:justify-self-end">
+                  {u.id !== me.id && (u.role !== "owner" || me.role === "owner") && (
+                    <Menu
+                      trigger={
+                        <Button size="icon-sm" variant="ghost" aria-label={t("Actions")} title={t("Actions")}>
+                          <MoreHorizontal />
+                        </Button>
                       }
                     >
-                      {t("Sign out all sessions")}
-                    </MenuItem>
-                    {u.totp_enabled && (
                       <MenuItem
-                        icon={<ShieldOff />}
+                        icon={<LogOut />}
                         onClick={async () =>
-                          (await confirm({ title: t("Reset 2FA for {email}?", { email: u.email }), description: t("Use this when the user lost their device. They will be signed out and can enroll again."), danger: true, confirmText: t("Reset 2FA") })) &&
-                          action.mutate({ id: u.id, path: "2fa/reset", done: t("Two-factor authentication reset") })
+                          (await confirm({ title: t("Sign {name} out everywhere?", { name: u.name }), confirmText: t("Sign out") })) && action.mutate({ id: u.id, path: "sessions/revoke", done: t("All sessions signed out") })
                         }
                       >
-                        {t("Reset two-factor")}
+                        {t("Sign out all sessions")}
                       </MenuItem>
-                    )}
-                    {u.auth_source.startsWith("ldap:") ? (
-                      <MenuItem icon={<Link2Off />} onClick={() => update.mutate({ id: u.id, auth_source: "" })}>
-                        {t("Unlink from directory")}
-                      </MenuItem>
-                    ) : (
-                      !u.auth_source && (
+                      {u.totp_enabled && (
                         <MenuItem
-                          icon={<Link2 />}
-                          onClick={() => {
-                            setLinkDir("");
-                            setLinkUser(u);
-                          }}
+                          icon={<ShieldOff />}
+                          onClick={async () =>
+                            (await confirm({ title: t("Reset 2FA for {email}?", { email: u.email }), description: t("Use this when the user lost their device. They will be signed out and can enroll again."), danger: true, confirmText: t("Reset 2FA") })) &&
+                            action.mutate({ id: u.id, path: "2fa/reset", done: t("Two-factor authentication reset") })
+                          }
                         >
-                          {t("Link to directory…")}
+                          {t("Reset two-factor")}
                         </MenuItem>
-                      )
-                    )}
-                    {u.role !== "owner" && (
-                      <>
-                        <MenuItem icon={<Ban />} onClick={() => update.mutate({ id: u.id, disabled: !u.disabled })}>
-                          {u.disabled ? t("Enable account") : t("Disable account")}
+                      )}
+                      {u.auth_source.startsWith("ldap:") ? (
+                        <MenuItem icon={<Link2Off />} onClick={() => update.mutate({ id: u.id, auth_source: "" })}>
+                          {t("Unlink from directory")}
                         </MenuItem>
-                        <MenuSeparator />
-                        <MenuItem icon={<Trash2 />} danger onClick={async () => (await confirm({ title: t("Remove {name}?", { name: u.email }), danger: true, confirmText: t("Remove") })) && del.mutate(u.id)}>
-                          {t("Remove member")}
-                        </MenuItem>
-                      </>
-                    )}
-                  </Menu>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-      <Modal
-        open={!!linkUser}
-        onClose={() => setLinkUser(null)}
-        title={t("Link {email} to a directory", { email: linkUser?.email ?? "" })}
-        footer={
-          <Button
-            variant="primary"
-            disabled={!linkDir}
-            loading={update.isPending}
-            onClick={() => {
-              if (linkUser) update.mutate({ id: linkUser.id, auth_source: `ldap:${linkDir}` });
-              setLinkUser(null);
-            }}
-          >
-            {t("Link")}
-          </Button>
-        }
-      >
-        <Field label={t("Directory")} hint={t("The user then signs in with the directory password; the e-mail of the directory account must match.")}>
-          <Select value={linkDir} onChange={(e) => setLinkDir(e.target.value)}>
-            <option value="">{t("Choose…")}</option>
-            {(dirs.data?.directories ?? []).map((d) => (
-              <option key={d.slug} value={d.slug}>
-                {d.name}
-              </option>
+                      ) : (
+                        !u.auth_source && (
+                          <MenuItem
+                            icon={<Link2 />}
+                            onClick={() => {
+                              setLinkDir("");
+                              setLinkUser(u);
+                            }}
+                          >
+                            {t("Link to directory…")}
+                          </MenuItem>
+                        )
+                      )}
+                      {u.role !== "owner" && (
+                        <>
+                          <MenuItem icon={<Ban />} onClick={() => update.mutate({ id: u.id, disabled: !u.disabled })}>
+                            {u.disabled ? t("Enable account") : t("Disable account")}
+                          </MenuItem>
+                          <MenuSeparator />
+                          <MenuItem icon={<Trash2 />} danger onClick={async () => (await confirm({ title: t("Remove {name}?", { name: u.email }), danger: true, confirmText: t("Remove") })) && del.mutate(u.id)}>
+                            {t("Remove member")}
+                          </MenuItem>
+                        </>
+                      )}
+                    </Menu>
+                  )}
+                </div>
+              </li>
             ))}
-          </Select>
-        </Field>
-      </Modal>
-      <Modal
-        open={!!invite}
-        onClose={() => setInvite(null)}
-        title={t("Add team member")}
-        footer={
-          <Button variant="primary" loading={create.isPending} onClick={() => create.mutate()}>
-            {t("Create user")}
-          </Button>
-        }
-      >
-        {invite && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Field label={t("Name")}>
-              <Input value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} />
-            </Field>
-            <Field label={t("Email")}>
-              <Input type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} />
-            </Field>
-            <Field label={t("Initial password")} hint={t("At least 8 characters.")}>
-              <PasswordInput value={invite.password} onChange={(e) => setInvite({ ...invite, password: e.target.value })} />
-            </Field>
-            <Field label={t("Role")}>
-              <Select value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}>
-                <option value="member">{t("Member")}</option>
-                <option value="admin">{t("Admin")}</option>
-              </Select>
-            </Field>
-          </div>
-        )}
-      </Modal>
-    </Card>
-    <ServiceAccountsCard />
+        </ul>
+        <Modal
+          open={!!linkUser}
+          onClose={() => setLinkUser(null)}
+          title={t("Link {email} to a directory", { email: linkUser?.email ?? "" })}
+          footer={
+            <Button
+              variant="primary"
+              disabled={!linkDir}
+              loading={update.isPending}
+              onClick={() => {
+                if (linkUser) update.mutate({ id: linkUser.id, auth_source: `ldap:${linkDir}` });
+                setLinkUser(null);
+              }}
+            >
+              {t("Link")}
+            </Button>
+          }
+        >
+          <Field label={t("Directory")} hint={t("The user then signs in with the directory password; the e-mail of the directory account must match.")}>
+            <Select value={linkDir} onChange={(e) => setLinkDir(e.target.value)}>
+              <option value="">{t("Choose…")}</option>
+              {(dirs.data?.directories ?? []).map((d) => (
+                <option key={d.slug} value={d.slug}>
+                  {d.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </Modal>
+        <Modal
+          open={!!invite}
+          onClose={() => setInvite(null)}
+          title={t("Add team member")}
+          footer={
+            <Button variant="primary" loading={create.isPending} onClick={() => create.mutate()}>
+              {t("Create user")}
+            </Button>
+          }
+        >
+          {invite && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label={t("Name")}>
+                <Input value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} />
+              </Field>
+              <Field label={t("Email")}>
+                <Input type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} />
+              </Field>
+              <Field label={t("Initial password")} hint={t("At least 8 characters.")}>
+                <PasswordInput value={invite.password} onChange={(e) => setInvite({ ...invite, password: e.target.value })} />
+              </Field>
+              <Field label={t("Role")}>
+                <Select value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value })}>
+                  <option value="member">{t("Member")}</option>
+                  <option value="admin">{t("Admin")}</option>
+                </Select>
+              </Field>
+            </div>
+          )}
+        </Modal>
+      </Card>
+      <ServiceAccountsCard />
     </div>
   );
 }
@@ -686,33 +765,37 @@ function Keys() {
       description={t("Private keys are encrypted at rest and never leave PortDock.")}
       actions={
         user.role !== "member" && (
-          <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setF({ name: "", private_key: "" })}>
+          <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setF({ name: "", private_key: "" })}>
             {t("Add key")}
           </Button>
         )
       }
     >
       {keys.data!.length === 0 ? (
-        <div className="p-5">
-          <Empty icon={<KeyRound />} title={t("No SSH keys")} description={t("Generate a key to connect remote servers.")} />
+        <div className="p-4 sm:p-5">
+          <Empty compact icon={<KeyRound />} title={t("No SSH keys")} description={t("Generate a key to connect remote servers.")} />
         </div>
       ) : (
-        <div className="divide-y divide-border">
+        <ul className="divide-y divide-border">
           {keys.data!.map((k) => (
-            <div key={k.id} className="flex items-center gap-4 px-5 py-3">
-              <KeyRound className="size-4 text-muted" />
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{k.name}</div>
+            <li key={k.id} className="px-4 py-3.5 sm:px-5">
+              <div className="flex items-center gap-3">
+                <IconTile size="sm">
+                  <KeyRound />
+                </IconTile>
+                <div className="min-w-0 flex-1 truncate text-[13px] font-medium">{k.name}</div>
+                {user.role !== "member" && (
+                  <Button size="icon-sm" variant="ghost" title={t("Delete")} aria-label={t("Delete")} onClick={async () => (await confirm({ title: t("Delete key {name}?", { name: k.name }), danger: true, confirmText: t("Delete") })) && del.mutate(k.id)}>
+                    <Trash2 className="text-danger" />
+                  </Button>
+                )}
+              </div>
+              <div className="mt-2.5 sm:pl-11">
                 <CopyField value={k.public_key} />
               </div>
-              {user.role !== "member" && (
-                <Button size="icon" variant="ghost" onClick={async () => (await confirm({ title: t("Delete key {name}?", { name: k.name }), danger: true, confirmText: t("Delete") })) && del.mutate(k.id)}>
-                  <Trash2 className="size-4 text-danger" />
-                </Button>
-              )}
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <Modal
         open={!!f}
@@ -730,11 +813,7 @@ function Keys() {
               <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />
             </Field>
             <Field label={t("Private key")} hint={t("Leave empty to generate a new Ed25519 key.")}>
-              <textarea
-                className="h-32 w-full rounded-lg border border-border bg-bg px-3 py-2 font-mono text-xs focus:border-accent focus:outline-none"
-                value={f.private_key}
-                onChange={(e) => setF({ ...f, private_key: e.target.value })}
-              />
+              <Textarea className="h-32 text-xs" value={f.private_key} onChange={(e) => setF({ ...f, private_key: e.target.value })} />
             </Field>
           </div>
         )}
@@ -753,13 +832,17 @@ function Tokens() {
   });
   if (tokens.isLoading) return <Loading />;
   if (tokens.error) return <ErrorBox error={tokens.error} />;
+  const example = `curl -X POST ${location.origin}/api/applications/<id>/deploy \\
+  -H "Authorization: Bearer pd_…" \\
+  -H "Content-Type: application/json" \\
+  -d '{"force_rebuild": false}'`;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card
         title={t("API tokens")}
         description={t("Use with Authorization: Bearer <token> to automate PortDock from scripts or CI. A token acts with your rights, capped by its scope and projects; for pipelines, prefer a service account (Team).")}
       >
-        <div className="border-b border-border p-5">
+        <div className="border-b border-border p-4 sm:p-5">
           <CreateToken path="/tokens" onCreated={() => qc.invalidateQueries({ queryKey: ["tokens"] })} />
         </div>
         <TokenTable tokens={tokens.data ?? []} onRevoke={(tok) => del.mutate(tok.id)} />
@@ -767,15 +850,17 @@ function Tokens() {
       <Card
         title={t("Example")}
         actions={
-          <Link to="/api-docs" className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+          <Link to="/api-docs" className="flex min-h-8 items-center text-[13px] font-medium text-accent underline-offset-2 hover:underline">
             {t("API reference →")}
           </Link>
         }
       >
-        <pre className="overflow-x-auto p-5 font-mono text-xs text-muted">{`curl -X POST ${location.origin}/api/applications/<id>/deploy \\
-  -H "Authorization: Bearer pd_…" \\
-  -H "Content-Type: application/json" \\
-  -d '{"force_rebuild": false}'`}</pre>
+        <div className="p-4 sm:p-5">
+          <div className="relative overflow-hidden rounded-lg border border-border bg-surface-2/60">
+            <pre className="scroll-subtle overflow-x-auto p-3.5 pr-11 font-mono text-xs leading-relaxed text-muted">{example}</pre>
+            <CopyButton value={example} className="absolute right-0 top-0 bg-surface-2 shadow-[-8px_0_8px_var(--surface-2)]" />
+          </div>
+        </div>
       </Card>
       <McpCard />
     </div>
@@ -843,45 +928,58 @@ function Notifications() {
   const events = (edit?.events ?? allEvents.join(",")).split(",").filter(Boolean);
   return (
     <Card
+      className="@container"
       title={t("Notification channels")}
       description={t("Get notified about deployments, backups and server health.")}
       actions={
-        <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => setEdit({ type: "discord", name: "", enabled: true, events: allEvents.join(","), config: {} })}>
+        <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setEdit({ type: "discord", name: "", enabled: true, events: allEvents.join(","), config: {} })}>
           {t("Add channel")}
         </Button>
       }
     >
       {list.data!.length === 0 ? (
-        <div className="p-5">
-          <Empty icon={<Bell />} title={t("No channels")} description={t("Connect Discord, Slack, Telegram, email or a webhook.")} />
+        <div className="p-4 sm:p-5">
+          <Empty compact icon={<Bell />} title={t("No channels")} description={t("Connect Discord, Slack, Telegram, email or a webhook.")} />
         </div>
       ) : (
-        <div className="divide-y divide-border">
+        <ul className="divide-y divide-border">
           {list.data!.map((c) => (
-            <div key={c.id} className="flex flex-wrap items-center gap-4 px-5 py-3">
-              <Badge>{t(channelTypeLabels[c.type] ?? c.type)}</Badge>
-              <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium">{c.name}</div>
-                <div className="truncate text-xs text-muted">{c.events.split(",").join(" · ")}</div>
+            <li key={c.id} className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 @xl:flex-row @xl:items-center @xl:gap-4">
+              <div className={cn("flex min-w-0 flex-1 items-start gap-3", !c.enabled && "opacity-60")}>
+                <IconTile size="sm" tone={c.enabled ? "accent" : "neutral"}>
+                  <Bell />
+                </IconTile>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 truncate text-[13px] font-medium">{c.name}</span>
+                    <Badge className="capitalize">{t(channelTypeLabels[c.type] ?? c.type)}</Badge>
+                    {!c.enabled && <Badge>{t("disabled")}</Badge>}
+                  </div>
+                  <div className="mt-0.5 line-clamp-2 break-words font-mono text-2xs leading-relaxed text-subtle" title={c.events.split(",").join(" · ")}>
+                    {c.events.split(",").join(" · ")}
+                  </div>
+                </div>
               </div>
-              {!c.enabled && <Badge>{t("disabled")}</Badge>}
-              <Button size="sm" icon={<Send className="size-3.5" />} loading={test.isPending && test.variables === c.id} onClick={() => test.mutate(c.id)}>
-                {t("Test")}
-              </Button>
-              <Button size="icon" variant="ghost" onClick={() => setEdit(c)}>
-                <Settings2 className="size-4" />
-              </Button>
-              <Button size="icon" variant="ghost" onClick={async () => (await confirm({ title: t("Delete {name}?", { name: c.name }), danger: true, confirmText: t("Delete") })) && del.mutate(c.id)}>
-                <Trash2 className="size-4 text-danger" />
-              </Button>
-            </div>
+              <div className="flex shrink-0 items-center gap-1 pl-11 @xl:pl-0">
+                <Button size="sm" icon={<Send />} loading={test.isPending && test.variables === c.id} onClick={() => test.mutate(c.id)} className="mr-1">
+                  {t("Test")}
+                </Button>
+                <Button size="icon-sm" variant="ghost" title={t("Edit channel")} aria-label={t("Edit channel")} onClick={() => setEdit(c)}>
+                  <Settings2 />
+                </Button>
+                <Button size="icon-sm" variant="ghost" title={t("Delete")} aria-label={t("Delete")} onClick={async () => (await confirm({ title: t("Delete {name}?", { name: c.name }), danger: true, confirmText: t("Delete") })) && del.mutate(c.id)}>
+                  <Trash2 className="text-danger" />
+                </Button>
+              </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <Modal
         open={!!edit}
         onClose={() => setEdit(null)}
         title={edit?.id ? t("Edit channel") : t("New channel")}
+        size="lg"
         footer={
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(edit!)}>
             {t("Save")}
@@ -890,7 +988,7 @@ function Notifications() {
       >
         {edit && (
           <div className="space-y-4">
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t("Name")}>
                 <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="#deployments" />
               </Field>
@@ -913,15 +1011,15 @@ function Notifications() {
                 )}
               </Field>
             ))}
-            <div>
-              <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted">{t("Events")}</div>
-              <div className="grid gap-2 sm:grid-cols-2">
+            <div className="overflow-hidden rounded-xl border border-border">
+              <div className="border-b border-border bg-surface-2/50 px-4 py-2.5 text-2xs font-semibold uppercase tracking-wider text-faint">{t("Events")}</div>
+              <div className="grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2">
                 {allEvents.map((ev) => (
                   <Switch
                     key={ev}
                     checked={events.includes(ev)}
                     onChange={(on) => setEdit({ ...edit, events: (on ? [...events, ev] : events.filter((x) => x !== ev)).join(",") })}
-                    label={<code className="text-xs">{ev}</code>}
+                    label={<code className="break-all font-mono text-xs font-normal">{ev}</code>}
                   />
                 ))}
               </div>
@@ -943,6 +1041,8 @@ function BackupAll() {
   });
   return (
     <Card
+      // The card is only its header: no line under it.
+      className="[&>header]:border-b-0"
       title={t("Back up all databases")}
       description={t("Queues a backup of every database now. Each is stored on its own server and can be downloaded from the database's Backups tab.")}
       actions={
@@ -972,33 +1072,33 @@ function Storage() {
   });
   if (isLoading) return <Loading />;
   return (
-    <div className="space-y-6">
-    <InstanceBackupCard />
-    <BackupAll />
-    <Card title={t("S3 backup destination")} description={t("AWS S3, Cloudflare R2, Backblaze B2, MinIO or any S3-compatible storage. Enable 'Upload to S3' per backup schedule.")}>
-      <div className="grid gap-4 p-5 md:grid-cols-2">
-        <Field label={t("Endpoint")} hint={t("Leave empty for AWS S3.")}>
-          <Input value={f.s3_endpoint} onChange={(e) => setF({ ...f, s3_endpoint: e.target.value })} placeholder="https://<account>.r2.cloudflarestorage.com" />
-        </Field>
-        <Field label={t("Bucket")}>
-          <Input value={f.s3_bucket} onChange={(e) => setF({ ...f, s3_bucket: e.target.value })} />
-        </Field>
-        <Field label={t("Region")}>
-          <Input value={f.s3_region} onChange={(e) => setF({ ...f, s3_region: e.target.value })} placeholder="us-east-1 / auto" />
-        </Field>
-        <Field label={t("Access key ID")} hint={data!.s3_access_key_set ? t("A key is stored; enter a new one to replace it.") : undefined}>
-          <Input value={f.s3_access_key} onChange={(e) => setF({ ...f, s3_access_key: e.target.value })} placeholder={data!.s3_access_key_set ? "••••••••" : ""} />
-        </Field>
-        <Field label={t("Secret access key")} hint={data!.s3_secret_key_set ? t("A secret is stored; enter a new one to replace it.") : undefined}>
-          <PasswordInput value={f.s3_secret_key} onChange={(e) => setF({ ...f, s3_secret_key: e.target.value })} placeholder={data!.s3_secret_key_set ? "••••••••" : ""} />
-        </Field>
-        <div className="flex items-end justify-end">
-          <Button variant="primary" icon={<Save className="size-4" />} loading={save.isPending} onClick={() => save.mutate()}>
+    <div className="space-y-4 sm:space-y-6">
+      <InstanceBackupCard />
+      <BackupAll />
+      <Card title={t("S3 backup destination")} description={t("AWS S3, Cloudflare R2, Backblaze B2, MinIO or any S3-compatible storage. Enable 'Upload to S3' per backup schedule.")}>
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+          <Field label={t("Endpoint")} hint={t("Leave empty for AWS S3.")} className="sm:col-span-2">
+            <Input value={f.s3_endpoint} onChange={(e) => setF({ ...f, s3_endpoint: e.target.value })} placeholder="https://<account>.r2.cloudflarestorage.com" />
+          </Field>
+          <Field label={t("Bucket")}>
+            <Input value={f.s3_bucket} onChange={(e) => setF({ ...f, s3_bucket: e.target.value })} />
+          </Field>
+          <Field label={t("Region")}>
+            <Input value={f.s3_region} onChange={(e) => setF({ ...f, s3_region: e.target.value })} placeholder="us-east-1 / auto" />
+          </Field>
+          <Field label={t("Access key ID")} hint={data!.s3_access_key_set ? t("A key is stored; enter a new one to replace it.") : undefined}>
+            <Input value={f.s3_access_key} onChange={(e) => setF({ ...f, s3_access_key: e.target.value })} placeholder={data!.s3_access_key_set ? "••••••••" : ""} />
+          </Field>
+          <Field label={t("Secret access key")} hint={data!.s3_secret_key_set ? t("A secret is stored; enter a new one to replace it.") : undefined}>
+            <PasswordInput value={f.s3_secret_key} onChange={(e) => setF({ ...f, s3_secret_key: e.target.value })} placeholder={data!.s3_secret_key_set ? "••••••••" : ""} />
+          </Field>
+        </div>
+        <CardFooter>
+          <Button variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate()}>
             {t("Save")}
           </Button>
-        </div>
-      </div>
-    </Card>
+        </CardFooter>
+      </Card>
     </div>
   );
 }

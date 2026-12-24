@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { DatabaseBackup, History, Settings2 } from "lucide-react";
+import { CalendarClock, DatabaseBackup, FolderArchive, History, Settings2, Waves } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { DatabaseDetail } from "../lib/types";
 import { intlLocale, t, tMaybe } from "../lib/i18n";
-import { formatBytes, timeAgo } from "../lib/utils";
-import { Badge, Button, Card, Field, Input, Modal, StatusBadge, Switch, Table, useConfirm } from "./ui";
+import { cn, formatBytes, timeAgo } from "../lib/utils";
+import { Badge, Button, Card, Field, IconTile, Input, Modal, StatusBadge, Switch, Table, useConfirm } from "./ui";
 
 // Point-in-time recovery of a PostgreSQL database (Backups tab).
 
@@ -112,73 +112,88 @@ export function PointInTimeRecovery({ db }: { db: DatabaseDetail }) {
 
   return (
     <Card
+      // A long description next to actions: below 16rem of room the actions go under the title instead of squeezing it.
+      className="[&>header>div:first-child]:basis-64"
       title={t("Point-in-time recovery")}
       description={t("Continuous WAL archiving and scheduled base backups: restore the database as it was at any second of the recovery window, for example just before a bad migration or a deleted table.")}
       actions={
         st.enabled ? (
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" icon={<DatabaseBackup className="size-3.5" />} loading={backup.isPending} onClick={() => backup.mutate()}>
-              {t("Base backup now")}
-            </Button>
-            <Button size="sm" variant="primary" icon={<History className="size-3.5" />} disabled={!canRestore || restoring} onClick={() => setTarget(toLocalInput(st.to))}>
+          <>
+            <Button variant="primary" icon={<History />} disabled={!canRestore || restoring} onClick={() => setTarget(toLocalInput(st.to))}>
               {t("Restore to a point in time")}
             </Button>
-            <Button size="icon-sm" variant="ghost" title={t("Settings")} onClick={() => openSettings(true)}>
+            <Button icon={<DatabaseBackup />} loading={backup.isPending} onClick={() => backup.mutate()}>
+              {t("Base backup now")}
+            </Button>
+            <Button size="icon" variant="ghost" title={t("Settings")} onClick={() => openSettings(true)}>
               <Settings2 />
             </Button>
-          </div>
+          </>
         ) : (
-          <Button size="sm" variant="primary" onClick={() => openSettings(true)}>
+          <Button variant="primary" onClick={() => openSettings(true)}>
             {t("Enable")}
           </Button>
         )
       }
     >
       {!st.enabled ? (
-        <p className="px-5 py-4 text-sm text-muted">
-          {t("Off. Logical backups restore the state of a backup; point-in-time recovery reaches any moment in between. Enabling it restarts the database once.")}
-        </p>
+        <div className="flex items-start gap-3 p-4 sm:p-5">
+          <IconTile tone="neutral">
+            <History />
+          </IconTile>
+          <p className="min-w-0 pt-0.5 text-[13px] leading-relaxed text-muted">
+            {t("Off. Logical backups restore the state of a backup; point-in-time recovery reaches any moment in between. Enabling it restarts the database once.")}
+          </p>
+        </div>
       ) : (
-        <div className="space-y-4 p-5">
-          <div className="grid gap-3 text-sm sm:grid-cols-3">
-            <div>
-              <div className="text-2xs uppercase tracking-wider text-faint">{t("Recovery window")}</div>
-              <div className="mt-1">{st.from ? `${when(st.from)} → ${when(st.to)}` : t("After the first base backup")}</div>
+        <>
+          <div className="space-y-4 p-4 sm:p-5">
+            <div className="grid gap-3 md:grid-cols-3">
+              <Fact icon={<History />} label={t("Recovery window")}>
+                {st.from ? (
+                  <div className="tabular text-[13px] font-medium leading-relaxed">
+                    <div>{when(st.from)}</div>
+                    <div>
+                      <span className="text-faint">→</span> {when(st.to)}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[13px] text-muted">{t("After the first base backup")}</div>
+                )}
+              </Fact>
+              <Fact icon={<Waves />} label={t("WAL archiving")} tone={info.archive_error ? "danger" : "success"}>
+                <div className="flex flex-wrap items-center gap-2">
+                  {info.archive_error ? <Badge tone="danger">{t("Failing")}</Badge> : <Badge tone="success">{t("Working")}</Badge>}
+                  <span className="text-xs text-subtle">{st.last_archived_at ? t("last segment {time}", { time: timeAgo(st.last_archived_at) }) : "—"}</span>
+                </div>
+                {info.archive_error && <p className="mt-1.5 break-words text-xs leading-relaxed text-danger">{info.archive_error}</p>}
+              </Fact>
+              <Fact icon={<CalendarClock />} label={t("Schedule")}>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <code className="rounded-md bg-surface-3/70 px-1.5 py-0.5 font-mono font-medium">{info.schedule}</code>
+                  <span className="text-subtle">{t("keep {count}", { count: info.retention })}</span>
+                  {info.s3 && <Badge tone="info">{info.synced_at ? t("S3 · synced {time}", { time: timeAgo(info.synced_at) }) : "S3"}</Badge>}
+                </div>
+              </Fact>
             </div>
-            <div>
-              <div className="text-2xs uppercase tracking-wider text-faint">{t("WAL archiving")}</div>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                {info.archive_error ? <Badge tone="danger">{t("Failing")}</Badge> : <Badge tone="success">{t("Working")}</Badge>}
-                <span className="text-xs text-muted">{st.last_archived_at ? t("last segment {time}", { time: timeAgo(st.last_archived_at) }) : "—"}</span>
+            {st.restore && (
+              <div className={cn("rounded-xl border px-4 py-3 text-xs", st.restore.status === "failed" ? "border-danger/25 bg-danger-soft" : "border-border bg-surface-2/60")}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={{ pending: "queued", running: "deploying", success: "success", failed: "failed" }[st.restore.status]} label={t("Restore to {time}", { time: when(st.restore.target_time) })} className="h-auto min-h-6 whitespace-normal py-0.5" />
+                  {st.restore.finished_at && <span className="text-subtle">{timeAgo(st.restore.finished_at)}</span>}
+                </div>
+                {st.restore.message && <p className={cn("mt-1.5 break-words leading-relaxed", st.restore.status === "failed" ? "text-danger" : "text-muted")}>{tMaybe(st.restore.message)}</p>}
               </div>
-              {info.archive_error && <p className="mt-1 text-xs text-danger">{info.archive_error}</p>}
-            </div>
-            <div>
-              <div className="text-2xs uppercase tracking-wider text-faint">{t("Schedule")}</div>
-              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
-                <code className="rounded-md bg-panel-2 px-1.5 py-0.5 font-mono">{info.schedule}</code>
-                <span className="text-muted">{t("keep {count}", { count: info.retention })}</span>
-                {info.s3 && <Badge tone="info">{info.synced_at ? t("S3 · synced {time}", { time: timeAgo(info.synced_at) }) : "S3"}</Badge>}
-              </div>
-            </div>
+            )}
           </div>
-          {st.restore && (
-            <div className="rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <StatusBadge status={{ pending: "queued", running: "deploying", success: "success", failed: "failed" }[st.restore.status]} label={t("Restore to {time}", { time: when(st.restore.target_time) })} />
-                {st.restore.finished_at && <span className="text-muted">{timeAgo(st.restore.finished_at)}</span>}
-              </div>
-              {st.restore.message && <p className={st.restore.status === "failed" ? "mt-1 text-danger" : "mt-1 text-muted"}>{tMaybe(st.restore.message)}</p>}
-            </div>
-          )}
           {st.backups.length > 0 && (
-            <Table>
+            <Table className="border-t border-border">
               <thead>
                 <tr>
                   <th>{t("Base backup")}</th>
-                  <th>{t("Finished")}</th>
+                  <th className="hidden sm:table-cell">{t("Finished")}</th>
                   <th className="!text-right">{t("Size")}</th>
-                  <th>{t("First WAL segment")}</th>
+                  <th className="hidden md:table-cell">{t("First WAL segment")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -186,20 +201,24 @@ export function PointInTimeRecovery({ db }: { db: DatabaseDetail }) {
                   <tr key={b.id}>
                     <td>
                       <StatusBadge status={{ running: "deploying", success: "success", failed: "failed" }[b.status]} label={b.status === "running" ? t("Running") : b.status === "success" ? t("Success") : t("Failed")} />
-                      {b.message && <p className="mt-1 text-xs text-danger">{b.message}</p>}
+                      {b.finished_at && <div className="mt-1 text-xs text-subtle sm:hidden">{timeAgo(b.finished_at)}</div>}
+                      {b.message && <p className="mt-1 break-words text-xs leading-relaxed text-danger">{b.message}</p>}
                     </td>
-                    <td className="text-xs text-muted" title={when(b.finished_at)}>
+                    <td className="hidden whitespace-nowrap text-xs text-muted sm:table-cell" title={when(b.finished_at)}>
                       {b.finished_at ? timeAgo(b.finished_at) : "—"}
                     </td>
-                    <td className="text-right text-xs tabular-nums">{b.size ? formatBytes(b.size) : "—"}</td>
-                    <td className="font-mono text-2xs text-muted">{b.start_wal || "—"}</td>
+                    <td className="whitespace-nowrap text-right text-xs tabular-nums">{b.size ? formatBytes(b.size) : "—"}</td>
+                    <td className="hidden font-mono text-2xs text-muted md:table-cell">{b.start_wal || "—"}</td>
                   </tr>
                 ))}
               </tbody>
             </Table>
           )}
-          <p className="text-xs text-muted">{t("Archive and base backups: {dir} on the database's server.", { dir: st.directory })}</p>
-        </div>
+          <p className="flex items-start gap-2 border-t border-border bg-surface-2/40 px-4 py-3 text-xs leading-relaxed text-subtle sm:px-5">
+            <FolderArchive className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{t("Archive and base backups: {dir} on the database's server.", { dir: st.directory })}</span>
+          </p>
+        </>
       )}
 
       <Modal
@@ -261,6 +280,21 @@ export function PointInTimeRecovery({ db }: { db: DatabaseDetail }) {
   );
 }
 
+/** One of the facts at the top of the card: a small tile with an icon, a label and its value. */
+function Fact({ icon, label, tone = "accent", children }: { icon: ReactNode; label: ReactNode; tone?: "accent" | "success" | "danger"; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-surface-2/50 p-3">
+      <IconTile size="sm" tone={tone}>
+        {icon}
+      </IconTile>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 text-2xs font-semibold uppercase tracking-wider text-faint">{label}</div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function RestoreModal(props: { open: boolean; value: string; from: string; to: string; name: string; loading: boolean; onChange: (v: string) => void; onClose: () => void; onRestore: (iso: string) => void }) {
   const [typed, setTyped] = useState("");
   useEffect(() => setTyped(""), [props.open]);
@@ -273,7 +307,7 @@ function RestoreModal(props: { open: boolean; value: string; from: string; to: s
       title={t("Restore to a point in time")}
       description={t("The database stops, its data is replaced by the state at this time and it starts again. The current data is kept in the data volume until the next restore, and put back automatically if the recovery fails.")}
       footer={
-        <Button variant="danger" disabled={!inWindow || typed !== props.name} loading={props.loading} onClick={() => props.onRestore(iso)}>
+        <Button variant="destructive" icon={<History />} disabled={!inWindow || typed !== props.name} loading={props.loading} onClick={() => props.onRestore(iso)}>
           {t("Restore")}
         </Button>
       }

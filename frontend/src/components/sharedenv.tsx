@@ -6,8 +6,13 @@ import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ApplicationDetail, Environment, Project } from "../lib/types";
 import { t } from "../lib/i18n";
+import { cn } from "../lib/utils";
 import { EnvEditor } from "./EnvEditor";
 import { Badge, Button, Card, Empty, Modal, SegmentedControl, Select, Table } from "./ui";
+
+// Card keeps its header actions beside the title; on phones a long description gets squeezed,
+// so there the text takes the whole row and the actions go under it.
+const stackHead = "max-sm:[&>header>div:first-child]:basis-full";
 
 // Shared variables (organization, project, environment) and the comparison of
 // variables between applications.
@@ -33,12 +38,15 @@ export function InheritedVariables({ owner, projectId }: { owner: string; projec
   if (vars.length === 0) return null;
   return (
     <Card
+      className={stackHead}
       title={t("Shared variables")}
       description={t("Set for the whole organization, the project or the environment. A variable of the same name set here, or at a narrower scope, takes precedence.")}
       actions={
         projectId ? (
-          <Link to={`/projects/${projectId}?variables=1`} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
-            {t("Edit in the project")} →
+          <Link to={`/projects/${projectId}?variables=1`}>
+            <Button size="sm" variant="ghost" trailing={<ArrowRight />}>
+              {t("Edit in the project")}
+            </Button>
           </Link>
         ) : undefined
       }
@@ -47,24 +55,31 @@ export function InheritedVariables({ owner, projectId }: { owner: string; projec
         <thead>
           <tr>
             <th>{t("Key")}</th>
-            <th>{t("Value")}</th>
-            <th>{t("Scope")}</th>
+            <th className="hidden md:table-cell">{t("Value")}</th>
+            <th className="!text-right md:!text-left">{t("Scope")}</th>
           </tr>
         </thead>
         <tbody>
-          {vars.map((v) => (
-            <tr key={`${v.scope}-${v.key}-${v.is_preview}`} className={v.overridden ? "opacity-50" : ""}>
-              <td className="font-mono text-xs">
-                <span className={v.overridden ? "line-through" : ""}>{v.key}</span>
-                {v.is_preview && <Badge className="ml-2">{t("previews")}</Badge>}
-              </td>
-              <td className="max-w-md truncate font-mono text-xs text-muted">{v.ref ? <span title={t("Read from the secret manager when a deployment starts")}>↗ {v.ref}</span> : v.is_secret ? "••••••••" : v.value}</td>
-              <td className="text-xs">
-                <Badge tone={v.scope === "environment" ? "info" : v.scope === "project" ? "accent" : "neutral"}>{t(scopeLabel[v.scope])}</Badge>
-                {v.overridden && <span className="ml-2 text-faint">{t("overridden")}</span>}
-              </td>
-            </tr>
-          ))}
+          {vars.map((v) => {
+            const value = v.ref ? <span title={t("Read from the secret manager when a deployment starts")}>↗ {v.ref}</span> : v.is_secret ? "••••••••" : v.value;
+            return (
+              <tr key={`${v.scope}-${v.key}-${v.is_preview}`} className={v.overridden ? "opacity-50" : ""}>
+                <td className="max-w-0 font-mono text-xs md:max-w-none">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className={cn("min-w-0 truncate font-medium", v.overridden && "line-through")}>{v.key}</span>
+                    {v.is_preview && <Badge className="font-sans">{t("previews")}</Badge>}
+                  </div>
+                  {/* The value column is hidden on phones: the value goes under the key. */}
+                  <div className="mt-0.5 truncate text-muted md:hidden">{value}</div>
+                </td>
+                <td className="hidden max-w-md truncate font-mono text-xs text-muted md:table-cell">{value}</td>
+                <td className="w-px whitespace-nowrap text-right text-xs md:w-auto md:text-left">
+                  <Badge tone={v.scope === "environment" ? "info" : v.scope === "project" ? "accent" : "neutral"}>{t(scopeLabel[v.scope])}</Badge>
+                  {v.overridden && <span className="ml-2 text-faint max-md:mt-1 max-md:block">{t("overridden")}</span>}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </Table>
     </Card>
@@ -128,30 +143,32 @@ export function CompareVariables({ app }: { app: ApplicationDetail }) {
   const targetApp = candidates.find((c) => c.id === target);
   const statusTone = { same: "success", different: "warning", only_here: "info", only_there: "neutral" } as const;
   const statusText = { same: t("Same"), different: t("Different"), only_here: t("Only here"), only_there: t("Only there") };
+  const there = targetApp ? envName(targetApp.environment_id) : t("There");
   return (
     <Card
+      className={stackHead}
       title={t("Compare with another environment")}
       description={t("Find what differs between, for example, staging and production, and copy variables over.")}
       actions={
-        <div className="flex items-center gap-2">
-          <Select
-            value={String(target ?? "")}
-            onChange={(e) => {
-              setOther(Number(e.target.value));
-              setSelected(new Set());
-            }}
-          >
-            {candidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {envName(c.environment_id)} / {c.name}
-              </option>
-            ))}
-          </Select>
-        </div>
+        <Select
+          className="w-full sm:w-64"
+          value={String(target ?? "")}
+          onChange={(e) => {
+            setOther(Number(e.target.value));
+            setSelected(new Set());
+          }}
+        >
+          {candidates.map((c) => (
+            <option key={c.id} value={c.id}>
+              {envName(c.environment_id)} / {c.name}
+            </option>
+          ))}
+        </Select>
       }
     >
-      <div className="flex items-center justify-between gap-3 px-5 pt-4">
+      <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
         <SegmentedControl
+          className="self-start"
           value={filter}
           onChange={(v) => setFilter(v as "changes" | "all")}
           options={[
@@ -159,56 +176,75 @@ export function CompareVariables({ app }: { app: ApplicationDetail }) {
             { value: "all", label: t("All") },
           ]}
         />
-        <Button size="sm" variant="primary" icon={<ArrowRight className="size-3.5" />} disabled={selected.size === 0} loading={promote.isPending} onClick={() => promote.mutate()}>
-          {t("Copy {n} to {target}", { n: selected.size, target: targetApp ? `${envName(targetApp.environment_id)} / ${targetApp.name}` : "" })}
+        <Button variant="primary" icon={<ArrowRight />} disabled={selected.size === 0} loading={promote.isPending} onClick={() => promote.mutate()} className="min-w-0 shrink max-sm:justify-center">
+          <span className="truncate">{t("Copy {n} to {target}", { n: selected.size, target: targetApp ? `${envName(targetApp.environment_id)} / ${targetApp.name}` : "" })}</span>
         </Button>
       </div>
       {rows.length === 0 ? (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Empty compact icon={<GitCompareArrows />} title={t("No differences")} description={t("Both applications have the same variables.")} />
         </div>
       ) : (
-        <Table className="mt-3">
+        <Table>
           <thead>
             <tr>
-              <th className="w-8" />
+              <th className="w-10" />
               <th>{t("Key")}</th>
-              <th>{t("Here")}</th>
-              <th>{targetApp ? envName(targetApp.environment_id) : t("There")}</th>
-              <th>{t("Status")}</th>
+              <th className="hidden md:table-cell">{t("Here")}</th>
+              <th className="hidden md:table-cell">{there}</th>
+              <th className="!text-right md:!text-left">{t("Status")}</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((v) => (
-              <tr key={v.key}>
-                <td>
-                  {v.status !== "only_there" && v.status !== "same" && (
-                    <input
-                      type="checkbox"
-                      checked={selected.has(v.key)}
-                      onChange={(e) => {
-                        const next = new Set(selected);
-                        if (e.target.checked) next.add(v.key);
-                        else next.delete(v.key);
-                        setSelected(next);
-                      }}
-                    />
-                  )}
-                </td>
-                <td className="font-mono text-xs">{v.key}</td>
-                <td className="max-w-xs truncate font-mono text-xs text-muted">
-                  {v.status === "only_there" ? "—" : v.secret ? "••••••••" : v.here}
-                  <From scope={v.here_from} />
-                </td>
-                <td className="max-w-xs truncate font-mono text-xs text-muted">
-                  {v.status === "only_here" ? "—" : v.secret ? "••••••••" : v.there}
-                  <From scope={v.there_from} />
-                </td>
-                <td>
-                  <Badge tone={statusTone[v.status]}>{statusText[v.status]}</Badge>
-                </td>
-              </tr>
-            ))}
+            {rows.map((v) => {
+              const here = v.status === "only_there" ? "—" : v.secret ? "••••••••" : v.here;
+              const other = v.status === "only_here" ? "—" : v.secret ? "••••••••" : v.there;
+              return (
+                <tr key={v.key}>
+                  <td className="!pr-0">
+                    {v.status !== "only_there" && v.status !== "same" && (
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-[var(--accent)]"
+                        checked={selected.has(v.key)}
+                        onChange={(e) => {
+                          const next = new Set(selected);
+                          if (e.target.checked) next.add(v.key);
+                          else next.delete(v.key);
+                          setSelected(next);
+                        }}
+                      />
+                    )}
+                  </td>
+                  <td className="max-w-0 font-mono text-xs md:max-w-none">
+                    <div className="truncate font-medium">{v.key}</div>
+                    {/* The two value columns are hidden on phones: both values go under the key. */}
+                    <dl className="mt-1 space-y-0.5 text-muted md:hidden">
+                      {[
+                        [t("Here"), here],
+                        [there, other],
+                      ].map(([k, val], i) => (
+                        <div key={i} className="flex min-w-0 gap-1.5">
+                          <dt className="shrink-0 font-sans text-faint">{k}</dt>
+                          <dd className="min-w-0 truncate">{val}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </td>
+                  <td className="hidden max-w-xs truncate font-mono text-xs text-muted md:table-cell">
+                    {here}
+                    <From scope={v.here_from} />
+                  </td>
+                  <td className="hidden max-w-xs truncate font-mono text-xs text-muted md:table-cell">
+                    {other}
+                    <From scope={v.there_from} />
+                  </td>
+                  <td className="w-px whitespace-nowrap text-right md:w-auto md:text-left">
+                    <Badge tone={statusTone[v.status]}>{statusText[v.status]}</Badge>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       )}
@@ -223,6 +259,7 @@ export function SharedVariablesModal({ project, env, open, onClose }: { project:
     <Modal open={open} onClose={onClose} size="xl" title={t("Shared variables")} description={t("Every application and service of the project receives them at its next deployment. Variables set on an application take precedence.")}>
       <div className="space-y-4">
         <SegmentedControl
+          className="max-w-full overflow-x-auto scroll-none"
           value={scope}
           onChange={(v) => setScope(v as "project" | "environment")}
           options={[
@@ -240,7 +277,7 @@ export function SharedVariablesModal({ project, env, open, onClose }: { project:
 export function OrganizationVariables() {
   return (
     <Card title={t("Organization variables")} description={t("Every application and service of every project receives them; projects, environments and applications can override them. For example a log collector address or the company's proxy settings.")}>
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         <EnvEditor owner="/organization" supportsBuild supportsPreview />
       </div>
     </Card>

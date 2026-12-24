@@ -265,9 +265,9 @@ export function ProjectPage() {
         ]}
       />
       {env?.protected && (
-        <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] sm:mb-6">
+        <div className="mb-4 flex flex-col items-start gap-2.5 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] sm:mb-6 sm:flex-row sm:items-center sm:gap-3">
           <ProtectedBadge approvals={env.require_approval} />
-          <span className="min-w-0 flex-1 basis-56 leading-relaxed text-muted">
+          <span className="min-w-0 flex-1 leading-relaxed text-muted">
             {env.require_approval ? t("Every deployment needs approval from a maintainer other than the requester.") : t("Only maintainers change this environment; developer deployments need approval.")}
           </span>
           {canManage && (
@@ -337,7 +337,7 @@ export function ProjectPage() {
         size="sm"
         footer={
           <>
-            <Button variant="ghost" onClick={() => setNewEnv(null)}>{t("Cancel")}</Button>
+            <Button onClick={() => setNewEnv(null)}>{t("Cancel")}</Button>
             <Button variant="primary" loading={createEnv.isPending} disabled={!newEnv} onClick={() => createEnv.mutate(newEnv!)}>
               {t("Create environment")}
             </Button>
@@ -356,7 +356,7 @@ export function ProjectPage() {
         title={t("Edit project")}
         footer={
           <>
-            <Button variant="ghost" onClick={() => setEdit(null)}>{t("Cancel")}</Button>
+            <Button onClick={() => setEdit(null)}>{t("Cancel")}</Button>
             <Button variant="primary" loading={updateProject.isPending} onClick={() => updateProject.mutate()}>
               {t("Save changes")}
             </Button>

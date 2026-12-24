@@ -82,7 +82,7 @@ export function Terminal({ path, className = "h-[60vh] min-h-[320px] max-h-[720p
           {t("Reconnect")}
         </Button>
       </div>
-      <div ref={host} className={className} />
+      <div ref={host} className={cn("[&_.xterm-viewport]:!bg-transparent", className)} />
     </div>
   );
 }

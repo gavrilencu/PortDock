@@ -39,10 +39,12 @@ import {
   Badge,
   Button,
   Card,
+  CopyButton,
   CopyField,
   Empty,
   ErrorBox,
   Field,
+  IconTile,
   Input,
   Loading,
   Menu,
@@ -50,6 +52,7 @@ import {
   PageHeader,
   PasswordInput,
   Select,
+  SettingsRow,
   StatusBadge,
   StatusDot,
   Switch,
@@ -426,7 +429,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card>
         <Section title={t("General")}>
           <Field label={t("Name")}>
@@ -438,7 +441,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
         </Section>
         {f.source_type === "git" && f.github_app_id ? (
           <Section title={t("Source")} description={t("Connected through the GitHub App. New commits on the branch deploy automatically.")}>
-            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 text-[13px] sm:col-span-2">
+            <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-surface-2/60 px-3.5 py-3 text-[13px] sm:col-span-2">
               <RepoLink fullName={f.git_full_name} htmlBase={f.git_repository.replace(new RegExp(`/${f.git_full_name}$`), "") || "https://github.com"} />
             </div>
             <Field label={t("Branch")}>
@@ -453,7 +456,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
           </Section>
         ) : f.source_type === "git" && f.azure_connection_id ? (
           <Section title={t("Source")} description={t("Connected through Azure DevOps. New commits on the branch deploy automatically.")}>
-            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface-2/50 px-3 py-2.5 text-[13px] sm:col-span-2">
+            <div className="flex min-w-0 items-center gap-3 rounded-lg border border-border bg-surface-2/60 px-3.5 py-3 text-[13px] sm:col-span-2">
               <AzureRepoLink url={f.git_repository} />
             </div>
             <Field label={t("Branch")}>
@@ -485,7 +488,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
             ) : (
             <Field label={t("Access token")} hint={app.has_git_token ? t("A token is stored. Type a new one to replace it.") : t("Required for private repositories.")}>
               <div className="flex gap-2">
-                <div className="flex-1">
+                <div className="min-w-0 flex-1">
                   <PasswordInput
                     value={token ?? ""}
                     placeholder={app.has_git_token && token !== "" ? t("•••••••• (stored)") : "ghp_… / glpat-…"}
@@ -509,8 +512,8 @@ function Configuration({ app }: { app: ApplicationDetail }) {
           </Section>
         )}
         {f.source_type === "git" && (
-          <div className="border-b border-border px-5 py-6">
-            <h4 className="mb-4 text-[13px] font-semibold">{t("Build & runtime")}</h4>
+          <div className="border-b border-border px-4 py-5 sm:px-5">
+            <h4 className="mb-4 text-sm font-semibold">{t("Build & runtime")}</h4>
             <BuildSettings value={f} hidePort onChange={(patch) => setF((x) => ({ ...x, ...patch }))} />
           </div>
         )}
@@ -558,7 +561,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
             <Input type="number" min={1} max={20} value={f.replicas} onChange={(e) => set("replicas", Number(e.target.value))} />
           </Field>
           {onCluster && f.build_pack !== "compose" && (
-            <div className="space-y-3 sm:col-span-2">
+            <div className="space-y-4 rounded-lg border border-border bg-surface-2/50 p-4 sm:col-span-2">
               <Switch
                 checked={(f.autoscale_max ?? 0) > 0}
                 onChange={(v) => setF((x) => ({ ...x, autoscale_max: v ? Math.max(x.replicas + 2, 4) : 0, autoscale_cpu: x.autoscale_cpu || 70 }))}
@@ -583,7 +586,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
             <Textarea rows={3} value={f.custom_labels} onChange={(e) => set("custom_labels", e.target.value)} />
           </Field>
           {f.build_pack === "compose" && (
-            <div className="sm:col-span-2">
+            <div className="rounded-lg border border-border bg-surface-2/50 p-4 sm:col-span-2">
               <Switch
                 checked={f.compose_host_access}
                 disabled={!isAdmin && !f.compose_host_access}
@@ -603,22 +606,33 @@ function Configuration({ app }: { app: ApplicationDetail }) {
         </Section>
       </Card>
       {app.access.can_write && (
-        <div className="sticky bottom-4 z-10 flex justify-end">
-          <Button variant="primary" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()} className="shadow-xl">
+        // With unsaved changes the button follows the screen, above the bottom navigation of a phone
+        // (and left of the assistant's button there); otherwise it rests at the end of the form.
+        <div className={dirty ? "pointer-events-none sticky bottom-20 z-10 flex justify-end max-md:pr-16 md:bottom-5" : "flex justify-end"}>
+          <Button variant="primary" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate()} className={`pointer-events-auto max-sm:h-11 max-sm:w-full max-sm:justify-center ${dirty ? "shadow-pop" : ""}`}>
             {t("Save configuration")}
           </Button>
         </div>
       )}
       {app.access.can_manage && (
-      <Card title={t("Danger zone")} className="border-danger/30">
-        <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-          <p className="text-sm text-muted">
+      <Card
+        title={
+          <span className="flex items-center gap-2 text-danger">
+            <TriangleAlert className="size-4" />
+            {t("Danger zone")}
+          </span>
+        }
+        className="border-danger/30"
+      >
+        <div className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+          <p className="min-w-0 text-[13px] leading-relaxed text-muted">
             {t("Delete this application, its containers, images and deployment history.")}
             {volumes.length > 0 && " " + t("Its persistent volumes can be kept for later or deleted with it.")}
           </p>
           {volumes.length === 0 ? (
             <Button
               variant="danger"
+              className="shrink-0 max-sm:w-full max-sm:justify-center"
               icon={<Trash2 className="size-4" />}
               loading={del.isPending}
               onClick={async () => {
@@ -628,7 +642,7 @@ function Configuration({ app }: { app: ApplicationDetail }) {
               {t("Delete application")}
             </Button>
           ) : (
-            <div className="flex gap-2">
+            <div className="flex shrink-0 flex-col gap-2 sm:flex-row max-sm:[&>button]:justify-center">
               <Button
                 variant="danger"
                 loading={del.isPending && !del.variables}
@@ -727,21 +741,21 @@ function ServersSection({
             .map((s) => {
               const on = serverIds.includes(s.id);
               return (
-                <label key={s.id} className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 text-[13px] transition-colors ${on ? "border-border-strong bg-surface-2" : "border-border hover:bg-surface-2/60"}`}>
-                  <input type="checkbox" className="size-4 accent-[var(--color-fg)]" checked={on} onChange={(e) => setServerIds(e.target.checked ? [...serverIds, s.id].sort((a, b) => a - b) : serverIds.filter((x) => x !== s.id))} />
+                <label key={s.id} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3.5 py-2 text-[13px] transition-colors ${on ? "border-accent bg-accent-soft" : "border-border hover:border-border-strong hover:bg-surface-2/60"}`}>
+                  <input type="checkbox" className="size-4 shrink-0 accent-[var(--accent)]" checked={on} onChange={(e) => setServerIds(e.target.checked ? [...serverIds, s.id].sort((a, b) => a - b) : serverIds.filter((x) => x !== s.id))} />
                   <StatusDot status={s.status === "reachable" ? "running" : "exited"} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{s.name}</span>
-                    <span className="block truncate font-mono text-2xs text-muted">{s.host}</span>
+                    <span className="block truncate font-mono text-2xs text-subtle">{s.host}</span>
                   </span>
                 </label>
               );
             })}
         </div>
-        {extraRemoved(app, serverIds) && <p className="mt-2 text-xs text-warning">{t("Servers you uncheck have this application removed from them when you save.")}</p>}
+        {extraRemoved(app, serverIds) && <p className="mt-2 text-xs leading-relaxed text-warning">{t("Servers you uncheck have this application removed from them when you save.")}</p>}
       </Field>
       {multi && f.build_pack !== "compose" && primary?.kind !== "kubernetes" && (
-        <div className="sm:col-span-2">
+        <div className="rounded-lg border border-border bg-surface-2/50 p-4 sm:col-span-2">
           <Switch
             checked={!!f.load_balance}
             onChange={(v) => set("load_balance", v)}
@@ -749,7 +763,7 @@ function ServersSection({
             description={t("One DNS record for the primary server: its proxy spreads the requests over the replicas of every server through the private network, and stops sending them to a server whose health check fails. Applies from the next deployment.")}
           />
           {f.load_balance && unjoined.length > 0 && (
-            <p className="mt-2 text-xs text-warning">
+            <p className="mt-3 text-xs leading-relaxed text-warning">
               {t("Not in the private network: {servers}. An administrator adds them in Settings → Network & proxy; until then they get no traffic through the primary server.", { servers: unjoined.join(", ") })}
             </p>
           )}
@@ -780,7 +794,7 @@ function ServersSection({
               ))}
             </Select>
             {!regs.data?.registries.length && (
-              <Link to="/settings?tab=registries" className="mt-1.5 inline-block text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+              <Link to="/settings?tab=registries" className="mt-1.5 inline-block text-xs font-medium text-accent underline-offset-2 hover:underline">
                 {t("Connect a registry →")}
               </Link>
             )}
@@ -806,8 +820,8 @@ function DeploymentsList({ appId }: { appId: number }) {
   return (
     <Card>
       {data!.length === 0 ? (
-        <div className="p-5">
-          <Empty icon={<Rocket />} title={t("No deployments yet")} />
+        <div className="p-4 sm:p-5">
+          <Empty compact icon={<Rocket />} title={t("No deployments yet")} />
         </div>
       ) : (
         <DeploymentsTable deployments={data!} />
@@ -818,7 +832,7 @@ function DeploymentsList({ appId }: { appId: number }) {
 
 function ContainerPicker({ containers, value, onChange }: { containers: Container[]; value: string; onChange: (v: string) => void }) {
   return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)} className="max-w-md">
+    <Select value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 sm:max-w-md">
       {containers.map((c) => (
         <option key={c.id} value={c.name}>
           {c.server_name ? `${c.server_name} · ` : ""}
@@ -840,11 +854,11 @@ function AppLogs({ app }: { app: ApplicationDetail }) {
     <div className="space-y-4">
       <div className="flex items-center gap-2">
         <ContainerPicker containers={data} value={current} onChange={setName} />
-        <Button size="icon" variant="ghost" onClick={() => setNonce((n) => n + 1)} title={t("Reconnect")}>
+        <Button size="icon" variant="secondary" onClick={() => setNonce((n) => n + 1)} title={t("Reconnect")}>
           <RefreshCw className="size-4" />
         </Button>
       </div>
-      <ContainerLogs key={`${current}-${nonce}`} url={`/applications/${app.id}/logs?container=${encodeURIComponent(current)}&tail=500`} className="h-[600px]" />
+      <ContainerLogs key={`${current}-${nonce}`} url={`/applications/${app.id}/logs?container=${encodeURIComponent(current)}&tail=500`} className="h-[calc(100dvh-21rem)] min-h-[340px] md:h-[calc(100dvh-19rem)] md:min-h-[420px]" />
     </div>
   );
 }
@@ -858,7 +872,9 @@ function AppTerminal({ app }: { app: ApplicationDetail }) {
   const current = name || running[0].name;
   return (
     <div className="space-y-4">
-      <ContainerPicker containers={running} value={current} onChange={setName} />
+      <div className="flex">
+        <ContainerPicker containers={running} value={current} onChange={setName} />
+      </div>
       <Terminal key={current} path={`/servers/${running.find((c) => c.name === current)?.server_id || app.server_id}/containers/${encodeURIComponent(current)}/terminal`} />
     </div>
   );
@@ -883,15 +899,15 @@ function Previews({ app }: { app: ApplicationDetail }) {
     onError: (e) => toast.error(e.message),
   });
   return (
-    <div className="space-y-6">
-      <Card title={t("Pull request previews")} description={t("Every PR targeting the production branch gets its own deployment and URL. Closed PRs are cleaned up automatically.")}>
-        <div className="space-y-4 p-5">
+    <div className="space-y-4 sm:space-y-6">
+      <Card padded title={t("Pull request previews")} description={t("Every PR targeting the production branch gets its own deployment and URL. Closed PRs are cleaned up automatically.")}>
+        <div className="space-y-5">
           <Switch checked={f.preview_enabled} onChange={(v) => setF({ ...f, preview_enabled: v })} label={t("Enable preview deployments")} description={t("Requires the GitHub/GitLab/Gitea webhook with pull request events, or the Azure DevOps service hooks.")} />
           <Field label={t("Preview domain template")} hint={t("Use {token} for the PR number. Empty = <app>-pr-N.<server wildcard domain>.", { token: "{{pr}}" })}>
             <Input value={f.preview_domain} onChange={(e) => setF({ ...f, preview_domain: e.target.value })} placeholder="pr-{{pr}}.preview.example.com" />
           </Field>
-          <div className="flex justify-end">
-            <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>
+          <div className="flex justify-end border-t border-border pt-4">
+            <Button variant="primary" className="max-sm:w-full max-sm:justify-center" loading={save.isPending} onClick={() => save.mutate()}>
               {t("Save")}
             </Button>
           </div>
@@ -899,35 +915,47 @@ function Previews({ app }: { app: ApplicationDetail }) {
       </Card>
       <Card title={t("Active previews")}>
         {previews.isLoading ? (
-          <Loading />
+          <div className="p-4 sm:p-5">
+            <Loading rows={2} />
+          </div>
         ) : !previews.data?.length ? (
-          <div className="p-5">
-            <Empty icon={<GitPullRequest />} title={t("No previews")} description={t("Open a pull request to create one.")} />
+          <div className="p-4 sm:p-5">
+            <Empty compact icon={<GitPullRequest />} title={t("No previews")} description={t("Open a pull request to create one.")} />
           </div>
         ) : (
           <div className="divide-y divide-border">
             {previews.data.map((p) => (
-              <div key={p.pr_number} className="flex flex-wrap items-center gap-4 px-5 py-3">
-                <Badge tone="info">
-                  <GitPullRequest className="size-3" />#{p.pr_number}
-                </Badge>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{p.last_deployment.commit_message || p.branch}</div>
-                  <div className="text-xs text-muted">
-                    {p.branch} · {shortSha(p.last_deployment.commit_sha)} · {timeAgo(p.last_deployment.created_at)}
+              <div key={p.pr_number} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+                <IconTile tone="info" size="sm" className="mt-0.5">
+                  <GitPullRequest />
+                </IconTile>
+                {/* The text takes the row; status and domains wrap under it on a phone. */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className="tabular shrink-0 font-mono text-xs text-info">#{p.pr_number}</span>
+                      <span className="truncate text-[13px] font-medium">{p.last_deployment.commit_message || p.branch}</span>
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-subtle">
+                      {p.branch} · <span className="font-mono">{shortSha(p.last_deployment.commit_sha)}</span> · {timeAgo(p.last_deployment.created_at)}
+                    </div>
+                  </div>
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5">
+                    {p.domains?.map((d) => (
+                      <a key={d} href={domainURL(d, app.https)} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 text-xs text-muted hover:text-accent hover:underline">
+                        <span className="truncate">{d}</span> <ExternalLink className="size-3 shrink-0" />
+                      </a>
+                    ))}
+                    <Link to={`/applications/${app.id}/deployments/${p.last_deployment.id}`}>
+                      <StatusBadge status={p.last_deployment.status} />
+                    </Link>
                   </div>
                 </div>
-                {p.domains?.map((d) => (
-                  <a key={d} href={domainURL(d, app.https)} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs text-muted hover:text-fg hover:underline">
-                    {d} <ExternalLink className="size-3" />
-                  </a>
-                ))}
-                <Link to={`/applications/${app.id}/deployments/${p.last_deployment.id}`}>
-                  <StatusBadge status={p.last_deployment.status} />
-                </Link>
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
+                  title={t("Remove")}
+                  aria-label={t("Remove")}
                   onClick={async () => {
                     if (await confirm({ title: t("Remove preview #{pr}?", { pr: p.pr_number }), danger: true, confirmText: t("Remove") })) del.mutate(p.pr_number);
                   }}
@@ -979,16 +1007,16 @@ jobs:
         run: curl -fsS -X POST "\${{ secrets.PORTDOCK_DEPLOY_HOOK }}&commit=\${{ github.sha }}"`;
 
   return (
-    <div className="space-y-6">
-      <Card title={t("Automatic deployments")}>
-        <div className="space-y-5 p-5">
+    <div className="space-y-4 sm:space-y-6">
+      <Card padded title={t("Automatic deployments")}>
+        <div className="space-y-5">
           <Switch checked={app.auto_deploy} onChange={(v) => toggle.mutate(v)} label={t("Deploy on push")} description={t("Pushes to {branch} trigger a new deployment. Newer pushes supersede queued builds.", { branch: app.git_branch })} />
           <Field label={t("Watch paths")} hint={t("Only deploy when changed files match these globs (one per line, ** supported, ! to exclude). Empty = always.")}>
             <Textarea rows={3} value={watch} onChange={(e) => setWatch(e.target.value)} placeholder={"apps/web/**\npackages/ui/**\n!**/*.md"} />
           </Field>
           {watch !== app.watch_paths && (
             <div className="flex justify-end">
-              <Button size="sm" variant="primary" onClick={() => saveWatch.mutate()} loading={saveWatch.isPending}>
+              <Button variant="primary" className="max-sm:w-full max-sm:justify-center" onClick={() => saveWatch.mutate()} loading={saveWatch.isPending}>
                 {t("Save watch paths")}
               </Button>
             </div>
@@ -997,19 +1025,22 @@ jobs:
       </Card>
       {app.github_app_id ? (
         <Card title="GitHub App" description={t("This application receives events through the connected GitHub App — no repository webhook is needed.")}>
-          <div className="grid gap-3 p-5 text-[13px] text-muted sm:grid-cols-3">
-            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
-              <div className="font-medium text-fg">{t("Push to {branch}", { branch: app.git_branch })}</div>
-              <div className="mt-0.5 text-xs">{app.auto_deploy ? t("Deploys the new commit automatically.") : t("Automatic deploys are off.")}</div>
-            </div>
-            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
-              <div className="font-medium text-fg">{t("Pull requests")}</div>
-              <div className="mt-0.5 text-xs">{app.preview_enabled ? t("Each PR gets a preview deployment.") : t("Enable previews in the Previews tab.")}</div>
-            </div>
-            <div className="rounded-lg border border-border bg-surface-2/40 p-3">
-              <div className="font-medium text-fg">{t("Commit status")}</div>
-              <div className="mt-0.5 text-xs">{t("Shows as “portdock/deploy” on commits and pull requests.")}</div>
-            </div>
+          <div className="grid gap-3 p-4 sm:grid-cols-3 sm:p-5">
+            {[
+              { icon: <GitBranch />, on: app.auto_deploy, title: t("Push to {branch}", { branch: app.git_branch }), text: app.auto_deploy ? t("Deploys the new commit automatically.") : t("Automatic deploys are off.") },
+              { icon: <GitPullRequest />, on: app.preview_enabled, title: t("Pull requests"), text: app.preview_enabled ? t("Each PR gets a preview deployment.") : t("Enable previews in the Previews tab.") },
+              { icon: <ShieldCheck />, on: true, title: t("Commit status"), text: t("Shows as “portdock/deploy” on commits and pull requests.") },
+            ].map((e, i) => (
+              <div key={i} className="flex items-start gap-3 rounded-lg border border-border bg-surface-2/50 p-3.5">
+                <IconTile size="sm" tone={e.on ? "accent" : "neutral"}>
+                  {e.icon}
+                </IconTile>
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium [overflow-wrap:anywhere]">{e.title}</div>
+                  <div className="mt-0.5 text-xs leading-relaxed text-subtle">{e.text}</div>
+                </div>
+              </div>
+            ))}
           </div>
         </Card>
       ) : app.azure_connection_id ? (
@@ -1031,7 +1062,7 @@ jobs:
           </Button>
         }
       >
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-2">
           <CopyField label="GitHub" value={app.webhooks.github} />
           <CopyField label="GitLab" value={app.webhooks.gitlab} />
           <CopyField label="Gitea / Forgejo" value={app.webhooks.gitea} />
@@ -1039,11 +1070,14 @@ jobs:
         </div>
       </Card>
       <Card title={t("Deploy hook")} description={t("Trigger deployments from any CI pipeline (GitHub Actions, GitLab CI, Jenkins…) after your tests pass. Optional query params: commit, branch, force=true.")}>
-        <div className="space-y-4 p-5">
+        <div className="space-y-5 p-4 sm:p-5">
           <CopyField value={app.webhooks.deploy} secret={!!app.webhook_secret} />
-          <div>
-            <div className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted">{t("GitHub Actions example")}</div>
-            <pre className="overflow-x-auto rounded-lg border border-border bg-log p-4 font-mono text-xs text-zinc-300">{ghAction}</pre>
+          <div className="min-w-0">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-2xs font-semibold uppercase tracking-wider text-faint">{t("GitHub Actions example")}</span>
+              <CopyButton value={ghAction} />
+            </div>
+            <pre className="overflow-x-auto rounded-lg border border-border bg-log p-4 font-mono text-xs leading-relaxed text-white/80">{ghAction}</pre>
           </div>
         </div>
       </Card>

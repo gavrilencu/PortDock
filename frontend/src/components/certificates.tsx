@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileKey2, RefreshCw, Save, ShieldCheck, Trash2, Upload } from "lucide-react";
+import { FileKey2, RefreshCw, Save, Search, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { timeAgo } from "../lib/utils";
 import { intlLocale, t, tk } from "../lib/i18n";
 import { CertBadge } from "./Domains";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PasswordInput, Select, Table, Textarea, useConfirm } from "./ui";
+import { Badge, Button, Card, Empty, Field, IconTile, Input, Loading, Modal, PasswordInput, Select, Table, Textarea, useConfirm } from "./ui";
 
 type CertRow = {
   domain_id: number;
@@ -35,6 +35,10 @@ type CertSettings = {
   providers: Provider[];
   acme_servers: { id: string; name: string }[];
 };
+
+// The native file button, dressed like a small secondary button.
+const filePicker =
+  "max-w-full text-xs text-subtle file:mr-3 file:h-8 file:cursor-pointer file:rounded-md file:border file:border-solid file:border-border file:bg-surface file:px-3 file:text-xs file:font-medium file:text-fg hover:file:bg-surface-2";
 
 const modeLabel: Record<string, string> = { auto: "Let's Encrypt", dns: "Let's Encrypt · DNS", custom: tk("Uploaded") };
 const statusLabel: Record<string, string> = {
@@ -70,21 +74,26 @@ function Inventory() {
       title={t("Certificates")}
       description={t("Issued and renewed automatically. PortDock checks every 6 hours and forces a new certificate when fewer than {days} days remain.", { days: d.renew_days })}
       actions={
-        <Button size="sm" icon={<RefreshCw />} loading={check.isPending} onClick={() => check.mutate()}>
+        <Button icon={<RefreshCw />} loading={check.isPending} onClick={() => check.mutate()}>
           {t("Check now")}
         </Button>
       }
     >
-      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <Input className="max-w-xs" placeholder={t("Filter domains…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+      <div className="flex flex-col gap-3 border-b border-border bg-surface-2/40 px-4 py-3 sm:flex-row sm:items-center sm:px-5">
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+          <Input className="pl-9" placeholder={t("Filter domains…")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
         {Object.entries(counts).map(([k, n]) => (
           <Badge key={k} tone={k === "valid" ? "success" : k === "expiring" ? "warning" : k === "expired" || k === "missing" ? "danger" : "neutral"}>
             {n} {statusLabel[k] ? t(statusLabel[k]) : k}
           </Badge>
         ))}
+        </div>
       </div>
       {rows.length === 0 ? (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Empty compact icon={<ShieldCheck />} title={t("No HTTPS domains")} description={t("Certificates appear here once applications have HTTPS domains.")} />
         </div>
       ) : (
@@ -92,28 +101,33 @@ function Inventory() {
           <thead>
             <tr>
               <th>{t("Domain")}</th>
-              <th>{t("Source")}</th>
+              <th className="hidden md:table-cell">{t("Source")}</th>
               <th>{t("Status")}</th>
-              <th>{t("Issuer")}</th>
-              <th>{t("Checked")}</th>
+              <th className="hidden lg:table-cell">{t("Issuer")}</th>
+              <th className="hidden md:table-cell">{t("Checked")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
               <tr key={r.domain_id}>
                 <td>
-                  <div className="font-medium">{r.host}</div>
-                  <Link to={`/applications/${r.application_id}?tab=domains`} className="text-xs text-muted hover:underline">
+                  <div className="break-all font-medium">{r.host}</div>
+                  <Link to={`/applications/${r.application_id}?tab=domains`} className="text-xs text-subtle hover:text-accent hover:underline">
                     {r.application}
                   </Link>
+                  {/* The hidden columns, repeated under the name on a phone. */}
+                  <div className="text-xs text-subtle md:hidden">
+                    {modeLabel[r.mode] ? t(modeLabel[r.mode]) : r.mode}
+                    {r.checked_at && ` · ${timeAgo(r.checked_at)}`}
+                  </div>
                 </td>
-                <td className="text-xs text-muted">{modeLabel[r.mode] ? t(modeLabel[r.mode]) : r.mode}</td>
+                <td className="hidden text-xs text-muted md:table-cell">{modeLabel[r.mode] ? t(modeLabel[r.mode]) : r.mode}</td>
                 <td>
                   <CertBadge d={{ https: true, cert_status: r.status as never, cert_expires_at: r.expires_at, cert_issuer: r.issuer, cert_error: r.detail }} />
-                  {r.detail && r.status !== "valid" && <div className="mt-1 max-w-sm text-2xs text-muted">{r.detail}</div>}
+                  {r.detail && r.status !== "valid" && <div className="mt-1 max-w-sm text-2xs leading-relaxed text-muted [overflow-wrap:anywhere]">{r.detail}</div>}
                 </td>
-                <td className="max-w-56 truncate text-xs text-muted">{r.issuer || "—"}</td>
-                <td className="text-xs text-muted">{r.checked_at ? timeAgo(r.checked_at) : "—"}</td>
+                <td className="hidden max-w-56 truncate text-xs text-muted lg:table-cell">{r.issuer || "—"}</td>
+                <td className="hidden whitespace-nowrap text-xs text-muted md:table-cell">{r.checked_at ? timeAgo(r.checked_at) : "—"}</td>
               </tr>
             ))}
           </tbody>
@@ -152,49 +166,46 @@ function CustomCertificates() {
       title={t("Uploaded certificates")}
       description={t("Your own certificates (corporate CA, EV, OV). Set a domain's certificate to “Uploaded certificate” to use them. You're notified 30, 14, 7 and 3 days before they expire.")}
       actions={
-        <Button size="sm" variant="primary" icon={<Upload />} onClick={() => setForm({ name: "", certificate: "", private_key: "" })}>
+        <Button variant="primary" icon={<Upload />} onClick={() => setForm({ name: "", certificate: "", private_key: "" })}>
           {t("Upload")}
         </Button>
       }
     >
       {custom.length === 0 ? (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Empty compact icon={<FileKey2 />} title={t("No uploaded certificates")} />
         </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th>{t("Certificate")}</th>
-              <th>{t("Covers")}</th>
-              <th>{t("Expires")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
+        <div className="divide-y divide-border">
             {custom.map((c) => {
               const days = Math.floor((new Date(c.not_after).getTime() - Date.now()) / 86_400_000);
               return (
-                <tr key={c.id}>
-                  <td>
-                    <div className="font-medium">{c.name}</div>
-                    <div className="text-xs text-muted">{c.issuer}</div>
-                  </td>
-                  <td className="max-w-72 text-xs text-muted">{c.domains.split(",").join(", ")}</td>
-                  <td>
-                    <Badge tone={days < 7 ? "danger" : days < 30 ? "warning" : "success"}>{t("{n} day|{n} days", { n: days })}</Badge>
-                    <div className="mt-0.5 text-2xs text-muted">{new Date(c.not_after).toLocaleDateString(intlLocale())}</div>
-                  </td>
-                  <td className="text-right">
-                    <Button size="icon-sm" variant="ghost" title={t("Delete")} onClick={async () => (await confirm({ title: t("Delete {name}?", { name: c.name }), description: t("Domains using it fall back to the proxy's default certificate."), danger: true, confirmText: t("Delete") })) && del.mutate(c.id)}>
+                <div key={c.id} className="flex items-start gap-3 px-4 py-3.5 sm:px-5">
+                  <IconTile size="sm" tone="neutral" className="mt-0.5">
+                    <FileKey2 />
+                  </IconTile>
+                  <div className="grid min-w-0 flex-1 gap-x-6 gap-y-1.5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium [overflow-wrap:anywhere]">{c.name}</div>
+                      <div className="text-xs text-subtle [overflow-wrap:anywhere]">{c.issuer}</div>
+                    </div>
+                    <div className="min-w-0 break-all font-mono text-xs text-muted" title={t("Covers")}>
+                      {c.domains.split(",").join(", ")}
+                    </div>
+                    <div className="flex items-center gap-2 md:flex-col md:items-end md:gap-0.5" title={t("Expires")}>
+                      <Badge tone={days < 7 ? "danger" : days < 30 ? "warning" : "success"}>{t("{n} day|{n} days", { n: days })}</Badge>
+                      <span className="tabular text-2xs text-subtle">{new Date(c.not_after).toLocaleDateString(intlLocale())}</span>
+                    </div>
+                  </div>
+                  <div className="shrink-0">
+                    <Button size="icon" variant="ghost" title={t("Delete")} aria-label={t("Delete")} onClick={async () => (await confirm({ title: t("Delete {name}?", { name: c.name }), description: t("Domains using it fall back to the proxy's default certificate."), danger: true, confirmText: t("Delete") })) && del.mutate(c.id)}>
                       <Trash2 className="text-danger" />
                     </Button>
-                  </td>
-                </tr>
+                  </div>
+                </div>
               );
             })}
-          </tbody>
-        </Table>
+        </div>
       )}
       <Modal
         open={!!form}
@@ -213,10 +224,10 @@ function CustomCertificates() {
             <Field label={t("Name")}>
               <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t("Corporate wildcard 2026")} />
             </Field>
-            <Field label={t("Certificate chain (PEM)")} hint={<input type="file" accept=".pem,.crt,.cer" onChange={readFile("certificate")} className="text-xs" />}>
+            <Field label={t("Certificate chain (PEM)")} hint={<input type="file" accept=".pem,.crt,.cer" onChange={readFile("certificate")} className={filePicker} />}>
               <Textarea rows={6} className="font-mono text-2xs" value={form.certificate} onChange={(e) => setForm({ ...form, certificate: e.target.value })} placeholder="-----BEGIN CERTIFICATE-----" />
             </Field>
-            <Field label={t("Private key (PEM, unencrypted)")} hint={<input type="file" accept=".pem,.key" onChange={readFile("private_key")} className="text-xs" />}>
+            <Field label={t("Private key (PEM, unencrypted)")} hint={<input type="file" accept=".pem,.key" onChange={readFile("private_key")} className={filePicker} />}>
               <Textarea rows={5} className="font-mono text-2xs" value={form.private_key} onChange={(e) => setForm({ ...form, private_key: e.target.value })} placeholder="-----BEGIN PRIVATE KEY-----" />
             </Field>
           </div>
@@ -257,12 +268,12 @@ function ACMESettings() {
       title={t("Certificate authority")}
       description={t("How certificates are requested. Changing these settings reconfigures the proxy on every server.")}
       actions={
-        <Button size="sm" variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate()}>
+        <Button variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate()}>
           {t("Save")}
         </Button>
       }
     >
-      <div className="grid gap-5 p-5 md:grid-cols-2">
+      <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
         <Field label={t("Contact email")} hint={t("Receives expiry warnings from the certificate authority.")}>
           <Input value={f.acme_email ?? ""} onChange={(e) => setF({ ...f, acme_email: e.target.value })} placeholder="ops@example.com" />
         </Field>
@@ -295,10 +306,10 @@ function ACMESettings() {
           </Field>
         )}
       </div>
-      <div className="border-t border-border p-5">
-        <div className="mb-1 text-[13px] font-semibold">{t("DNS challenge")}</div>
-        <p className="mb-4 text-xs text-muted">{t("Needed for wildcard certificates (*.apps.example.com) and for domains that aren't reachable from the internet. Credentials are stored encrypted and written to a 0600 file on each server.")}</p>
-        <div className="grid gap-4 md:grid-cols-2">
+      <div className="border-t border-border p-4 sm:p-5">
+        <div className="mb-1 text-sm font-semibold">{t("DNS challenge")}</div>
+        <p className="mb-4 max-w-3xl text-xs leading-relaxed text-subtle">{t("Needed for wildcard certificates (*.apps.example.com) and for domains that aren't reachable from the internet. Credentials are stored encrypted and written to a 0600 file on each server.")}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("DNS provider")} hint={provider?.hint}>
             <Select
               value={other ? "other" : (f.dns_provider ?? "")}
@@ -322,7 +333,7 @@ function ACMESettings() {
           )}
           {envKeys.map((k, i) =>
             provider?.id === "other" ? (
-              <div key={i} className="grid grid-cols-2 gap-2 md:col-span-2">
+              <div key={i} className="grid gap-2 sm:col-span-2 sm:grid-cols-2">
                 <Input
                   placeholder="VARIABLE_NAME"
                   className="font-mono text-xs"
@@ -338,7 +349,7 @@ function ACMESettings() {
                 <PasswordInput placeholder={t("value")} value={env[k] ?? ""} disabled={!k} onChange={(e) => setF({ ...f, dns_env: { ...env, [k]: e.target.value } })} />
               </div>
             ) : (
-              <Field key={k} label={<code className="text-xs">{k}</code>}>
+              <Field key={k} label={<code className="break-all font-mono text-xs">{k}</code>}>
                 {k === "GCE_SERVICE_ACCOUNT" ? (
                   <Textarea rows={3} className="font-mono text-2xs" value={env[k] ?? ""} onChange={(e) => setF({ ...f, dns_env: { ...env, [k]: e.target.value } })} />
                 ) : (
@@ -360,7 +371,7 @@ function ACMESettings() {
 
 export function CertificatesSettings() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Inventory />
       <ACMESettings />
       <CustomCertificates />

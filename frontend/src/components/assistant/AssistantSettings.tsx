@@ -3,13 +3,13 @@
 // extra instructions for its system prompt.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ExternalLink, PlugZap, RotateCcw, Save, Search, ShieldAlert, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, PlugZap, RotateCcw, Save, Search, ShieldAlert, Sparkles, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../lib/api";
 import { intlLocale, t, tk, tx } from "../../lib/i18n";
 import type { ChatModel, ChatSettings, User } from "../../lib/types";
 import { cn } from "../../lib/utils";
-import { Avatar, Badge, Button, Card, ErrorBox, Field, Input, Loading, PasswordInput, SegmentedControl, Skeleton, Spinner, Switch, Textarea, useConfirm } from "../ui";
+import { Avatar, Badge, Button, Card, Empty, ErrorBox, Field, IconTile, Input, Loading, PasswordInput, SegmentedControl, Skeleton, Spinner, Switch, Textarea, useConfirm } from "../ui";
 import { useChatStatus } from "./ChatWidget";
 
 type Access = ChatSettings["access"];
@@ -215,25 +215,29 @@ export function AssistantSettings() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card
         title={t("AI assistant")}
         description={t("Answers questions about PortDock, deployments, Docker and configuration with a model of your choice, on OpenRouter or on a server of your own. It can read the platform with each user's permissions and propose actions that run only after they confirm them.")}
         actions={s.enabled ? configured ? <Badge tone="success">{t("Enabled")}</Badge> : <Badge tone="warning">{t("Not configured")}</Badge> : <Badge>{t("Disabled")}</Badge>}
       >
-        <div className="space-y-3 p-5">
-          <Switch
-            checked={f.enabled}
-            onChange={(enabled) => setF({ ...f, enabled })}
-            label={t("Enable the AI assistant")}
-            description={t("Shows a chat assistant in the bottom-right corner for the users you choose.")}
-          />
-          {f.enabled && !local && !s.api_key_set && !f.api_key.trim() && <p className="pl-11 text-xs text-warning">{t("Add an OpenRouter API key below — the assistant stays hidden until one is saved.")}</p>}
-          {f.enabled && local && !f.base_url.trim() && <p className="pl-11 text-xs text-warning">{t("Enter the address of your AI server below.")}</p>}
-        </div>
-        <div className="flex gap-2.5 border-t border-border bg-info-soft px-5 py-3 text-xs leading-relaxed text-info">
-          <ShieldAlert className="mt-px size-4 shrink-0" />
-          <span>{local ? t("Messages go only to your AI server: nothing leaves your network unless that server forwards it.") : t("Messages are sent to OpenRouter and the provider of the selected model. Ask users not to paste secrets.")}</span>
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="flex items-start gap-3.5">
+            <IconTile className="max-sm:hidden">
+              <Sparkles />
+            </IconTile>
+            <div className="min-w-0 flex-1 sm:pt-0.5">
+              <Switch
+                checked={f.enabled}
+                onChange={(enabled) => setF({ ...f, enabled })}
+                label={t("Enable the AI assistant")}
+                description={t("Shows a chat assistant in the bottom-right corner for the users you choose.")}
+              />
+            </div>
+          </div>
+          {f.enabled && !local && !s.api_key_set && !f.api_key.trim() && <Notice tone="warning">{t("Add an OpenRouter API key below — the assistant stays hidden until one is saved.")}</Notice>}
+          {f.enabled && local && !f.base_url.trim() && <Notice tone="warning">{t("Enter the address of your AI server below.")}</Notice>}
+          <Notice tone="info">{local ? t("Messages go only to your AI server: nothing leaves your network unless that server forwards it.") : t("Messages are sent to OpenRouter and the provider of the selected model. Ask users not to paste secrets.")}</Notice>
         </div>
       </Card>
 
@@ -242,14 +246,15 @@ export function AssistantSettings() {
         title={t("Model provider")}
         description={local ? t("Any OpenAI-compatible server: Ollama, vLLM, LiteLLM, LocalAI or llama.cpp, running in your network.") : t("The assistant uses your OpenRouter account, so any model offered there can be used.")}
         actions={
-          <Button size="sm" icon={<PlugZap />} loading={test.isPending} disabled={!canTest} onClick={() => test.mutate(f)}>
+          <Button icon={<PlugZap />} loading={test.isPending} disabled={!canTest} onClick={() => test.mutate(f)}>
             {t("Test connection")}
           </Button>
         }
       >
-        <div className="grid gap-5 p-5 md:grid-cols-2">
-          <div className="space-y-3 md:col-span-2">
+        <div className="grid gap-4 p-4 sm:gap-5 sm:p-5 xl:grid-cols-2">
+          <div className="min-w-0 space-y-4 xl:col-span-2">
             <SegmentedControl
+              className="scroll-none overflow-x-auto [&_button]:shrink-0 [&_button]:normal-case"
               value={f.provider}
               onChange={(provider) => setF({ ...f, provider: provider as Form["provider"] })}
               options={[
@@ -280,7 +285,7 @@ export function AssistantSettings() {
                 {s.api_key_set && <span>{t("Type a new key to replace the saved one.")} </span>}
                 {local ? t("Only if your server asks for one (vLLM --api-key, LiteLLM master key).") : tx("Get a key at {link}", {
                   link: (
-                    <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-fg underline underline-offset-2">
+                    <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
                       openrouter.ai/keys
                       <ExternalLink className="size-3" />
                     </a>
@@ -289,18 +294,18 @@ export function AssistantSettings() {
               </>
             }
           >
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <div className="min-w-0 flex-1">
                 <PasswordInput value={f.api_key} onChange={(e) => setF({ ...f, api_key: e.target.value })} placeholder={local ? "" : "sk-or-v1-…"} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
               </div>
               {s.api_key_set && (
-                <Button variant="danger" icon={<Trash2 />} loading={clearKey.isPending} onClick={removeKey}>
+                <Button variant="danger" className="max-sm:justify-center" icon={<Trash2 />} loading={clearKey.isPending} onClick={removeKey}>
                   {t("Remove key")}
                 </Button>
               )}
             </div>
           </Field>
-          <div>
+          <div className="min-w-0">
             <label htmlFor="assistant-model" className="mb-1.5 block text-[13px] font-medium text-fg">
               {t("Model")}
             </label>
@@ -310,10 +315,10 @@ export function AssistantSettings() {
       </Card>
 
       <Card title={t("Access")} description={t("Choose who can use the assistant.")}>
-        <div className="space-y-4 p-5">
-          <div className="space-y-2">
+        <div className="space-y-4 p-4 sm:p-5">
+          <div className="space-y-2.5">
             <SegmentedControl
-              className="max-w-full overflow-x-auto [&_button]:shrink-0 [&_button]:normal-case"
+              className="scroll-none overflow-x-auto [&_button]:shrink-0 [&_button]:normal-case"
               value={f.access}
               onChange={(access) => setF({ ...f, access })}
               options={ACCESS.map((a) => ({ value: a.value, label: t(a.label) }))}
@@ -327,29 +332,33 @@ export function AssistantSettings() {
       </Card>
 
       <Card title={t("Access to the platform")} description={t("What the assistant may do on this instance. It always acts with the permissions of the signed-in user.")}>
-        <div className="space-y-4 p-5">
-          <Switch
-            checked={f.tools_enabled}
-            onChange={(tools_enabled) => setF({ ...f, tools_enabled })}
-            label={t("Let the assistant read the platform")}
-            description={t("Projects, applications, deployments and their logs, containers (logs, inspect, resource usage), databases and backups, servers, domains, alerts and the documentation. Secret values are never read.")}
-          />
-          <Switch
-            checked={f.tools_enabled && f.actions_enabled}
-            disabled={!f.tools_enabled}
-            onChange={(actions_enabled) => setF({ ...f, actions_enabled })}
-            label={t("Let it propose actions, run only after the user confirms")}
-            description={t("Deploy, roll back, restart or start an application, container, database or service, back up a database, run a scheduled job. Each one appears as a confirmation card in the chat and is written to the audit log.")}
-          />
-          <div className="flex gap-2.5 rounded-lg border border-border bg-surface-2/60 px-3 py-2.5 text-xs leading-relaxed text-muted">
-            <ShieldAlert className="mt-px size-4 shrink-0" />
+        <div className="divide-y divide-border [&>div]:px-4 [&>div]:py-4 sm:[&>div]:px-5">
+          <div>
+            <Switch
+              checked={f.tools_enabled}
+              onChange={(tools_enabled) => setF({ ...f, tools_enabled })}
+              label={t("Let the assistant read the platform")}
+              description={t("Projects, applications, deployments and their logs, containers (logs, inspect, resource usage), databases and backups, servers, domains, alerts and the documentation. Secret values are never read.")}
+            />
+          </div>
+          <div>
+            <Switch
+              checked={f.tools_enabled && f.actions_enabled}
+              disabled={!f.tools_enabled}
+              onChange={(actions_enabled) => setF({ ...f, actions_enabled })}
+              label={t("Let it propose actions, run only after the user confirms")}
+              description={t("Deploy, roll back, restart or start an application, container, database or service, back up a database, run a scheduled job. Each one appears as a confirmation card in the chat and is written to the audit log.")}
+            />
+          </div>
+          <div className="flex gap-3 bg-surface-2/50 text-xs leading-relaxed text-muted">
+            <ShieldAlert className="mt-px size-4 shrink-0 text-subtle" />
             <span>{t("The assistant can never delete, remove or stop anything, change variables, domains, settings, users or tokens, or run commands on servers. These limits are enforced by the server, not by the model.")}</span>
           </div>
         </div>
       </Card>
 
       <Card title={t("Instructions")}>
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Field
             label={
               <>
@@ -364,18 +373,28 @@ export function AssistantSettings() {
               onChange={(e) => setF({ ...f, instructions: e.target.value })}
               placeholder={t("For example: We deploy from the main branch. Keep answers short.")}
               spellCheck
-              className="font-sans text-[13px]"
+              className="font-sans text-[13px] leading-relaxed"
             />
           </Field>
         </div>
       </Card>
 
-      {/* Kept clear of the floating assistant button in the same corner. */}
-      <div className={cn("sticky bottom-4 z-10 flex justify-end", widgetShown && "pr-14")}>
-        <Button variant="primary" icon={<Save className="size-4" />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(f)} className="shadow-pop">
+      {/* Above the bottom navigation on phones, and kept clear of the floating assistant button in the same corner. */}
+      <div className={cn("pointer-events-none sticky bottom-20 z-10 flex justify-end md:bottom-5", widgetShown && "pr-14 md:pr-16")}>
+        <Button variant="primary" size="lg" icon={<Save />} disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(f)} className="pointer-events-auto shadow-pop disabled:bg-surface-3 disabled:text-subtle disabled:opacity-100">
           {t("Save settings")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** A callout inside a card. */
+function Notice({ tone, children }: { tone: "info" | "warning"; children: ReactNode }) {
+  return (
+    <div className={cn("flex gap-3 rounded-xl border px-4 py-3 text-[13px] leading-relaxed", tone === "warning" ? "border-warning/25 bg-warning-soft" : "border-info/25 bg-info-soft")}>
+      <ShieldAlert className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-warning" : "text-info")} />
+      <span className="min-w-0 text-muted">{children}</span>
     </div>
   );
 }
@@ -491,14 +510,14 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
               show();
             }
           }}
-          className="absolute right-1 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded text-subtle hover:text-fg"
+          className="absolute right-1 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-subtle hover:bg-surface-2 hover:text-fg"
         >
-          <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+          <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
         </button>
         {open && (
           // mousedown is cancelled so the input keeps focus while the list is used.
-          <div className="animate-pop absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-lg border border-border bg-surface shadow-pop" onMouseDown={(e) => e.preventDefault()}>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border px-3 py-2">
+          <div className="animate-pop absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-xl border border-border bg-surface shadow-pop" onMouseDown={(e) => e.preventDefault()}>
+            <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-border bg-surface-2/50 px-3 py-2">
               <span className="text-2xs text-subtle">{models.data ? `${t("{n} model|{n} models", { n: matches.length })} · ${t("prices per 1M tokens")}` : ""}</span>
               {/* A plain button, not the <label>-based Switch: a label click would move focus and close the list. */}
               <button
@@ -509,15 +528,15 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
                   setFreeOnly(!freeOnly);
                   setActive(0);
                 }}
-                className="flex items-center gap-2 text-xs font-medium text-muted transition-colors hover:text-fg"
+                className="flex h-7 items-center gap-2 text-xs font-medium text-muted transition-colors hover:text-fg"
               >
-                <span className={cn("relative h-4 w-7 shrink-0 rounded-full border transition-colors", freeOnly ? "border-transparent bg-inverse" : "border-border-strong bg-surface-3")}>
-                  <span className={cn("absolute left-px top-px size-3 rounded-full shadow-sm transition-transform", freeOnly ? "translate-x-3 bg-inverse-fg" : "bg-white")} />
+                <span className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", freeOnly ? "bg-accent" : "bg-border-strong")}>
+                  <span className={cn("absolute left-0.5 top-0.5 size-3 rounded-full bg-white shadow-sm transition-transform", freeOnly && "translate-x-3")} />
                 </span>
                 {t("Free models only")}
               </button>
             </div>
-            <div ref={listRef} id={`${id}-list`} role="listbox" className="max-h-72 overflow-y-auto p-1">
+            <div ref={listRef} id={`${id}-list`} role="listbox" className="max-h-72 overflow-y-auto overscroll-contain p-1.5">
               {models.isLoading ? (
                 <div className="flex items-center gap-2 px-2.5 py-3 text-[13px] text-subtle">
                   <Spinner className="size-3.5" />
@@ -526,7 +545,7 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
               ) : models.error ? (
                 <div className="space-y-2 px-2.5 py-3 text-[13px]">
                   <div className="text-danger">{t("The model list could not be loaded: {error}", { error: models.error.message })}</div>
-                  <Button size="xs" icon={<RotateCcw />} onClick={() => models.refetch()}>
+                  <Button size="sm" icon={<RotateCcw />} onClick={() => models.refetch()}>
                     {t("Try again")}
                   </Button>
                 </div>
@@ -547,7 +566,7 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
                       onMouseMove={() => idx !== active && setActive(idx)}
                       onClick={() => pick(m)}
                       title={m.description ? clip(m.description, 300) : undefined}
-                      className={cn("flex cursor-pointer items-center gap-3 rounded-md px-2.5 py-1.5", idx === active && "bg-surface-2")}
+                      className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1.5", selected ? "bg-accent-soft" : idx === active && "bg-surface-2")}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -556,7 +575,7 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
                         </div>
                         <div className="truncate font-mono text-2xs text-subtle">{m.id}</div>
                       </div>
-                      <div className="shrink-0 text-right text-2xs leading-4 text-subtle">
+                      <div className="tabular max-w-[45%] shrink-0 text-right text-2xs leading-4 text-subtle">
                         {ctx && <div>{t("{size} context", { size: ctx })}</div>}
                         {p.free ? (
                           <Badge tone="success" className="mt-0.5">
@@ -572,7 +591,7 @@ function ModelPicker({ id, value, onChange, provider, baseURL }: { id: string; v
               )}
             </div>
             {matches.length > LIST_LIMIT && (
-              <div className="border-t border-border px-3 py-1.5 text-2xs text-subtle">{t("Showing the first {shown} of {n} — type to narrow the list.", { shown: LIST_LIMIT, n: matches.length })}</div>
+              <div className="border-t border-border bg-surface-2/50 px-3 py-2 text-2xs text-subtle">{t("Showing the first {shown} of {n} — type to narrow the list.", { shown: LIST_LIMIT, n: matches.length })}</div>
             )}
           </div>
         )}
@@ -595,23 +614,23 @@ function UserPicker({ list, loading, error, selected, onChange }: { list?: User[
     onChange(allShown ? selected.filter((id) => !ids.has(id)) : [...selected, ...shown.filter((u) => !chosen.has(u.id)).map((u) => u.id)]);
   };
   return (
-    <div className="space-y-2">
-      <div className="overflow-hidden rounded-lg border border-border">
-        <div className="flex flex-wrap items-center gap-2 border-b border-border bg-surface-2/40 px-3 py-2">
-          <div className="relative min-w-40 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search users…")} aria-label={t("Search users…")} className="pl-8" />
+    <div className="space-y-2.5">
+      <div className="overflow-hidden rounded-xl border border-border">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-surface-2/50 p-3">
+          <div className="relative w-full sm:w-auto sm:min-w-64 sm:flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("Search users…")} aria-label={t("Search users…")} className="pl-9" />
           </div>
-          <span className="text-xs text-subtle">{t("{n} user selected|{n} users selected", { n: count })}</span>
-          <Button size="xs" variant="ghost" disabled={shown.length === 0} onClick={toggleShown}>
+          <span className="tabular flex-1 text-xs text-subtle sm:flex-none">{t("{n} user selected|{n} users selected", { n: count })}</span>
+          <Button size="sm" variant="ghost" disabled={shown.length === 0} onClick={toggleShown}>
             {allShown ? t("Clear selection") : t("Select all")}
           </Button>
         </div>
-        <div className="max-h-72 divide-y divide-border overflow-y-auto">
+        <div className="max-h-80 divide-y divide-border overflow-y-auto overscroll-contain">
           {loading ? (
             <div className="space-y-2 p-3">
               {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-9 w-full" />
+                <Skeleton key={i} className="h-10 w-full" />
               ))}
             </div>
           ) : error ? (
@@ -619,15 +638,17 @@ function UserPicker({ list, loading, error, selected, onChange }: { list?: User[
               <ErrorBox error={error} />
             </div>
           ) : shown.length === 0 ? (
-            <div className="px-3 py-6 text-center text-[13px] text-subtle">{needle ? t("No users match “{q}”.", { q: q.trim() }) : t("No users yet.")}</div>
+            <div className="p-3">
+              <Empty compact icon={<Users />} title={needle ? t("No users match “{q}”.", { q: q.trim() }) : t("No users yet.")} />
+            </div>
           ) : (
             shown.map((u) => (
-              <label key={u.id} className="flex cursor-pointer items-center gap-3 px-3 py-2 transition-colors hover:bg-surface-2/50">
-                <input type="checkbox" className="size-4 shrink-0 accent-[var(--color-fg)]" checked={chosen.has(u.id)} onChange={(e) => setChecked(u.id, e.target.checked)} />
+              <label key={u.id} className={cn("flex min-h-[52px] cursor-pointer items-center gap-3 px-3 py-2.5 transition-colors sm:px-4", chosen.has(u.id) ? "bg-accent-soft/60" : "hover:bg-surface-2/60")}>
+                <input type="checkbox" className="size-4 shrink-0 accent-[var(--accent)]" checked={chosen.has(u.id)} onChange={(e) => setChecked(u.id, e.target.checked)} />
                 <Avatar name={u.name || u.email} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">{u.name || u.email}</span>
-                  <span className="block truncate text-xs text-muted">{u.email}</span>
+                  <span className="block truncate text-xs text-subtle">{u.email}</span>
                 </span>
                 {u.role !== "member" && <Badge tone="accent">{u.role === "owner" ? t("Owner") : t("Admin")}</Badge>}
                 {u.disabled && <Badge tone="danger">{t("Disabled")}</Badge>}
@@ -636,7 +657,7 @@ function UserPicker({ list, loading, error, selected, onChange }: { list?: User[
           )}
         </div>
       </div>
-      {count === 0 && !loading && <p className="text-xs text-warning">{t("Nobody can use the assistant until you select at least one user.")}</p>}
+      {count === 0 && !loading && <Notice tone="warning">{t("Nobody can use the assistant until you select at least one user.")}</Notice>}
     </div>
   );
 }

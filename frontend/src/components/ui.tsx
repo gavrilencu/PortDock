@@ -64,7 +64,8 @@ export function Button({ variant = "secondary", size = "md", loading, icon, trai
       {...props}
     >
       {loading ? <LoaderCircle className="animate-spin" /> : icon}
-      {children}
+      {/* An icon-only button shows the spinner in place of its icon. */}
+      {loading && (size === "icon" || size === "icon-sm") ? null : children}
       {trailing}
     </button>
   );
@@ -173,7 +174,8 @@ export function Card({ className, children, title, actions, description, padded 
     <section className={cn("overflow-hidden rounded-xl border border-border bg-surface shadow-card", className)}>
       {(title || actions) && (
         <header className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
-          <div className="min-w-0 flex-1">
+          {/* Phones: the title takes the whole row, so header actions wrap under it instead of squeezing it. */}
+          <div className="min-w-0 flex-1 max-sm:basis-full">
             {title && <h3 className="text-[15px] font-semibold leading-5 tracking-[-0.01em]">{title}</h3>}
             {description && <p className="mt-1 text-xs leading-relaxed text-subtle">{description}</p>}
           </div>

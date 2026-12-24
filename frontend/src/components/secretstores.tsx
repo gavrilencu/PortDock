@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, KeyRound, Pencil, Plus, PlugZap, Search, Trash2, XCircle } from "lucide-react";
+import { Check, CheckCircle2, ChevronRight, KeyRound, Pencil, Plus, PlugZap, Search, Trash2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { EnvVar, Project, SecretStore, SecretStoreName, SecretStoreType } from "../lib/types";
 import { t } from "../lib/i18n";
 import { timeAgo } from "../lib/utils";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PasswordInput, SegmentedControl, Select, Table, Textarea, useConfirm } from "./ui";
+import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PasswordInput, SegmentedControl, Select, Textarea, useConfirm } from "./ui";
 
 // External secret managers (Settings → Secret managers) and the fields of a
 // variable that reads its value from one.
@@ -32,7 +32,8 @@ const storeTypes: { type: SecretStoreType; name: string; mark: string; color: st
 
 function StoreMark({ type }: { type: SecretStoreType }) {
   const s = storeTypes.find((x) => x.type === type) ?? storeTypes[0];
-  return <span className={`flex size-8 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold ${s.color}`}>{s.mark}</span>;
+  // The marks keep the colors of the two products, in both themes.
+  return <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl text-2xs font-semibold tracking-wide ring-1 ring-inset ring-border ${s.color}`}>{s.mark}</span>;
 }
 
 export function useSecretStoreNames() {
@@ -124,30 +125,36 @@ function StoreModal({ initial, onClose }: { initial: StoreForm | null; onClose: 
       }
     >
       {!kind ? (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           {storeTypes.map((s) => (
-            <button key={s.type} onClick={() => upd({ type: s.type })} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:border-border-strong hover:bg-surface-2">
+            <button
+              key={s.type}
+              type="button"
+              onClick={() => upd({ type: s.type })}
+              className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface p-4 text-left shadow-xs transition-colors hover:border-accent hover:bg-accent-soft/50 focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
+            >
               <StoreMark type={s.type} />
-              <div className="min-w-0">
-                <div className="text-[13px] font-medium">{s.name}</div>
-                <div className="truncate font-mono text-2xs text-muted">{s.placeholder}</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-semibold">{s.name}</div>
+                <div className="mt-0.5 truncate font-mono text-xs text-subtle">{s.placeholder}</div>
               </div>
+              <ChevronRight className="size-4 shrink-0 text-faint" />
             </button>
           ))}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("Name")} hint={t("Used in references, e.g. vault-prod: shop/db#password.")}>
             <Input value={f.name ?? ""} onChange={(e) => upd({ name: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} placeholder={vault ? "vault-prod" : "keyvault-prod"} className="font-mono text-xs" />
           </Field>
           <Field label={vault ? t("Address") : t("Vault URL")}>
             <Input value={f.url ?? ""} onChange={(e) => upd({ url: e.target.value })} placeholder={kind.placeholder} className="font-mono text-xs" />
           </Field>
-          <Field label={t("Sign-in")} className="md:col-span-2">
+          <Field label={t("Sign-in")} className="sm:col-span-2">
             <SegmentedControl
               value={auth}
               onChange={(v) => upd({ auth: v })}
-              className="[&>button]:normal-case"
+              className="scroll-none overflow-x-auto [&>button]:shrink-0 [&>button]:normal-case"
               options={
                 vault
                   ? [
@@ -162,7 +169,7 @@ function StoreModal({ initial, onClose }: { initial: StoreForm | null; onClose: 
             />
           </Field>
           {vault && auth === "token" && (
-            <Field label={t("Token")} hint={keep(f.token_set) ?? t("A token whose policy allows reading the secrets; a periodic token does not expire.")} className="md:col-span-2">
+            <Field label={t("Token")} hint={keep(f.token_set) ?? t("A token whose policy allows reading the secrets; a periodic token does not expire.")} className="sm:col-span-2">
               <PasswordInput value={f.token ?? ""} onChange={(e) => upd({ token: e.target.value })} placeholder={editing && f.token_set ? "••••••••" : "hvs.…"} autoComplete="new-password" />
             </Field>
           )}
@@ -215,20 +222,20 @@ function StoreModal({ initial, onClose }: { initial: StoreForm | null; onClose: 
             </>
           )}
           {!vault && auth === "managed_identity" && (
-            <Field label={t("Client ID")} hint={t("Only for a user-assigned identity; empty uses the VM's system-assigned identity.")} className="md:col-span-2">
+            <Field label={t("Client ID")} hint={t("Only for a user-assigned identity; empty uses the VM's system-assigned identity.")} className="sm:col-span-2">
               <Input value={f.client_id ?? ""} onChange={(e) => upd({ client_id: e.target.value })} className="font-mono text-xs" />
             </Field>
           )}
           {!vault && (
-            <p className="text-xs text-muted md:col-span-2">
+            <p className="text-xs leading-relaxed text-subtle sm:col-span-2">
               {t("Give the identity the Key Vault Secrets User role on the vault (or a Get secret access policy). Listing secrets is not needed.")}
             </p>
           )}
-          <Field label={t("CA certificate")} hint={t("PEM of an internal CA that signed the server's certificate. Optional.")} className="md:col-span-2">
+          <Field label={t("CA certificate")} hint={t("PEM of an internal CA that signed the server's certificate. Optional.")} className="sm:col-span-2">
             <Textarea value={f.ca_cert ?? ""} onChange={(e) => upd({ ca_cert: e.target.value })} className="min-h-14 font-mono text-2xs" placeholder="-----BEGIN CERTIFICATE-----" />
           </Field>
-          <Field label={t("Projects")} hint={t("Projects whose variables may use it. None selected: every project and the organization's shared variables.")} className="md:col-span-2">
-            <div className="flex flex-wrap gap-1.5">
+          <Field label={t("Projects")} hint={t("Projects whose variables may use it. None selected: every project and the organization's shared variables.")} className="sm:col-span-2">
+            <div className="flex flex-wrap gap-2">
               {(projects.data ?? []).map((p) => (
                 <button
                   key={p.id}
@@ -239,21 +246,22 @@ function StoreModal({ initial, onClose }: { initial: StoreForm | null; onClose: 
                     else next.add(p.id);
                     upd({ project_ids: [...next] });
                   }}
-                  className={`rounded-md border px-2 py-1 text-xs transition-colors ${selected.has(p.id) ? "border-accent bg-accent/10 text-fg" : "border-border text-muted hover:text-fg"}`}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${selected.has(p.id) ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-muted hover:border-border-strong hover:text-fg"}`}
                 >
+                  {selected.has(p.id) && <Check className="size-3.5" />}
                   {p.name}
                 </button>
               ))}
             </div>
           </Field>
-          <div className="rounded-lg border border-border bg-surface-2/40 p-3 md:col-span-2">
+          <div className="rounded-xl border border-border bg-surface-2/50 p-4 sm:col-span-2">
             <Field label={t("Test a secret (optional)")} hint={vault ? t("A path to read with Test connection, e.g. shop/db: its keys are listed, never the values.") : t("A secret name to read with Test connection: its keys are listed, never the value.")}>
               <Input value={f.test_path ?? ""} onChange={(e) => setF({ ...f, test_path: e.target.value })} placeholder={vault ? "shop/db" : "db-password"} className="font-mono text-xs" />
             </Field>
             {result && (
-              <div className={`mt-3 flex items-start gap-2 text-xs ${result.ok ? "text-success" : "text-danger"}`}>
+              <div className={`mt-3 flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs leading-relaxed ${result.ok ? "border-success/25 bg-success-soft text-success" : "border-danger/25 bg-danger-soft text-danger"}`}>
                 {result.ok ? <CheckCircle2 className="mt-0.5 size-4 shrink-0" /> : <XCircle className="mt-0.5 size-4 shrink-0" />}
-                <span>
+                <span className="min-w-0 break-words">
                   {result.ok ? t("Signed in.") : result.error}
                   {result.ok && result.keys && (result.keys.length ? ` ${t("Keys: {keys}", { keys: result.keys.join(", ") })}` : ` ${t("The secret has one value (no keys).")}`)}
                 </span>
@@ -292,20 +300,22 @@ export function SecretStoresSettings() {
   if (stores.isLoading) return <Loading />;
   const list = stores.data ?? [];
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card
+        // A long description next to actions: below 16rem of room the actions go under the title instead of squeezing it.
+        className="[&>header>div:first-child]:basis-64"
         title={t("Secret managers")}
         description={t("Variables can read their value from HashiCorp Vault or Azure Key Vault instead of storing it: PortDock reads it when a deployment or job starts and masks it in logs. A new value is used from the next deployment.")}
         actions={
           list.length > 0 && (
-            <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setEdit({})}>
+            <Button variant="primary" icon={<Plus />} onClick={() => setEdit({})}>
               {t("Add secret manager")}
             </Button>
           )
         }
       >
         {list.length === 0 ? (
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <Empty
               compact
               icon={<KeyRound />}
@@ -319,72 +329,69 @@ export function SecretStoresSettings() {
             />
           </div>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>{t("Secret manager")}</th>
-                <th>{t("Projects")}</th>
-                <th>{t("Variables")}</th>
-                <th>{t("Last test")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {list.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <div className="flex items-center gap-3">
-                      <StoreMark type={s.type} />
-                      <div className="min-w-0">
-                        <div className="font-mono text-[13px] font-medium">{s.name}</div>
-                        <div className="truncate font-mono text-2xs text-muted">
-                          {s.url}
-                          {s.path_prefix && ` · ${s.path_prefix}/…`}
-                        </div>
-                      </div>
+          // One row per secret manager: what it is and how it is used on the left, its actions on the right (below on small screens).
+          <div className="divide-y divide-border">
+            {list.map((s) => (
+              <div key={s.id} className="flex flex-col gap-3 px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:gap-4">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
+                  <StoreMark type={s.type} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 break-all font-mono text-[13px] font-semibold">{s.name}</span>
+                      {!s.checked_at ? null : s.check_error ? (
+                        <Badge tone="danger">
+                          <XCircle /> {t("Last test")}
+                        </Badge>
+                      ) : (
+                        <Badge tone="success">
+                          <CheckCircle2 /> {t("OK {time}", { time: timeAgo(s.checked_at) })}
+                        </Badge>
+                      )}
                     </div>
-                  </td>
-                  <td className="text-xs text-muted">{s.project_ids.length === 0 ? t("All") : t("{n} project|{n} projects", { n: s.project_ids.length })}</td>
-                  <td className="text-xs tabular-nums text-muted">{s.used_by}</td>
-                  <td className="text-xs">
-                    {!s.checked_at ? (
-                      <span className="text-faint">—</span>
-                    ) : s.check_error ? (
-                      <Badge tone="danger" className="max-w-56 truncate" >
-                        <span title={s.check_error}>{s.check_error}</span>
-                      </Badge>
-                    ) : (
-                      <Badge tone="success">{t("OK {time}", { time: timeAgo(s.checked_at) })}</Badge>
-                    )}
-                  </td>
-                  <td className="text-right">
-                    <div className="flex justify-end gap-1">
-                      <Button size="sm" variant="ghost" icon={<PlugZap />} loading={test.isPending && test.variables === s.id} onClick={() => test.mutate(s.id)}>
-                        {t("Test")}
-                      </Button>
-                      <Button size="sm" variant="ghost" icon={<Pencil />} onClick={() => setEdit(s)} aria-label={t("Edit")} />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<Trash2 className="text-danger" />}
-                        aria-label={t("Delete")}
-                        onClick={async () => {
-                          if (await confirm({ title: t("Remove {name}?", { name: s.name }), description: t("Variables that read from it must be removed first."), danger: true, confirmText: t("Remove") })) del.mutate(s.id);
-                        }}
-                      />
+                    <div className="mt-0.5 truncate font-mono text-xs text-subtle" title={s.url}>
+                      {s.url}
+                      {s.path_prefix && ` · ${s.path_prefix}/…`}
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+                    <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-subtle">
+                      <span>
+                        <span className="text-faint">{t("Projects")}</span> <span className="font-medium text-fg">{s.project_ids.length === 0 ? t("All") : t("{n} project|{n} projects", { n: s.project_ids.length })}</span>
+                      </span>
+                      <span>
+                        <span className="text-faint">{t("Variables")}</span> <span className="tabular font-medium text-fg">{s.used_by}</span>
+                      </span>
+                    </div>
+                    {s.checked_at && s.check_error && <p className="mt-1.5 break-words text-xs leading-relaxed text-danger">{s.check_error}</p>}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 lg:shrink-0">
+                  <Button size="sm" className="mr-auto lg:mr-1" icon={<PlugZap />} loading={test.isPending && test.variables === s.id} onClick={() => test.mutate(s.id)}>
+                    {t("Test")}
+                  </Button>
+                  <Button size="icon-sm" variant="ghost" onClick={() => setEdit(s)} title={t("Edit")} aria-label={t("Edit")}>
+                    <Pencil />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    title={t("Delete")}
+                    aria-label={t("Delete")}
+                    onClick={async () => {
+                      if (await confirm({ title: t("Remove {name}?", { name: s.name }), description: t("Variables that read from it must be removed first."), danger: true, confirmText: t("Remove") })) del.mutate(s.id);
+                    }}
+                  >
+                    <Trash2 className="text-danger" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
       </Card>
       <Card title={t("How variables use it")}>
-        <div className="space-y-2 p-5 text-xs text-muted">
+        <div className="space-y-3 p-4 text-[13px] leading-relaxed text-muted sm:p-5">
           <p>{t("In the Environment tab of an application (or in shared variables), choose Secret manager when adding a variable, then the store, the path and the key. Check lists the keys of the path.")}</p>
           <p>{t("In portdock.yaml, list them under secret_refs:")}</p>
-          <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2/60 p-3 font-mono text-2xs leading-relaxed text-fg">{`secret_refs:
+          <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2/70 p-3 font-mono text-xs leading-relaxed text-fg">{`secret_refs:
   DB_PASSWORD: vault-prod:shop/db#password
   API_KEY: keyvault-prod:payments-api-key`}</pre>
         </div>
@@ -411,9 +418,9 @@ export function SecretRefFields({ owner, stores, value, onChange }: { owner: str
     setResult(null);
   };
   return (
-    <div className="flex min-w-48 flex-1 flex-col gap-1.5">
+    <div className="flex min-w-0 flex-1 basis-48 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <Select className="w-44 font-mono text-xs" value={String(value.ref_store_id || "")} onChange={(e) => set({ ref_store_id: Number(e.target.value) })}>
+        <Select className="w-full font-mono text-xs sm:w-44" value={String(value.ref_store_id || "")} onChange={(e) => set({ ref_store_id: Number(e.target.value) })}>
           <option value="">{t("Secret manager…")}</option>
           {stores.map((s) => (
             <option key={s.id} value={s.id}>
@@ -427,20 +434,25 @@ export function SecretRefFields({ owner, stores, value, onChange }: { owner: str
           value={value.ref_path}
           onChange={(e) => set({ ref_path: e.target.value })}
         />
-        <Input className="w-36 font-mono text-[13px]" placeholder={vault ? t("key") : t("key (optional)")} value={value.ref_key} onChange={(e) => set({ ref_key: e.target.value })} />
-        <Button size="sm" icon={<Search className="size-3.5" />} loading={check.isPending} disabled={!value.ref_store_id || !value.ref_path} onClick={() => check.mutate()}>
+        <Input className="min-w-28 flex-1 font-mono text-[13px] sm:w-36 sm:flex-none" placeholder={vault ? t("key") : t("key (optional)")} value={value.ref_key} onChange={(e) => set({ ref_key: e.target.value })} />
+        <Button icon={<Search />} loading={check.isPending} disabled={!value.ref_store_id || !value.ref_path} onClick={() => check.mutate()}>
           {t("Check")}
         </Button>
       </div>
       {result && (
         <div className={`flex flex-wrap items-center gap-1.5 text-xs ${result.ok ? "text-success" : "text-danger"}`}>
-          {result.ok ? <CheckCircle2 className="size-3.5" /> : <XCircle className="size-3.5" />}
-          <span>{result.ok ? t("Found.") : result.error}</span>
+          {result.ok ? <CheckCircle2 className="size-3.5 shrink-0" /> : <XCircle className="size-3.5 shrink-0" />}
+          <span className="min-w-0 break-words">{result.ok ? t("Found.") : result.error}</span>
           {(result.keys ?? []).length > 0 && (
             <>
-              <span className="text-muted">{t("Keys:")}</span>
+              <span className="text-subtle">{t("Keys:")}</span>
               {result.keys!.map((k) => (
-                <button key={k} type="button" onClick={() => set({ ref_key: k })} className={`rounded border px-1.5 font-mono text-2xs ${k === value.ref_key ? "border-accent text-fg" : "border-border text-muted hover:text-fg"}`}>
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => set({ ref_key: k })}
+                  className={`inline-flex h-7 items-center rounded-md border px-2 font-mono text-2xs transition-colors ${k === value.ref_key ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-muted hover:border-border-strong hover:text-fg"}`}
+                >
                   {k}
                 </button>
               ))}

@@ -11,3 +11,5 @@ terraform-provider-portdock/terraform-provider-portdock*
 .terraform/
 *.tfstate
 *.tfstate.*
+# The website is a repository of its own.
+portdock-website/

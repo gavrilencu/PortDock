@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, CircleHelp, Globe, Pencil, Plus, RefreshCw, Search, Trash2, X, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, CircleHelp, Ellipsis, Globe, ListChecks, Pencil, Plus, RefreshCw, Search, Trash2, TriangleAlert, Wand2, X, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { ApplicationDetail, AppDomain, ComposeService, DNSRecord, DNSStatus, DomainsResponse, WWWRedirect, CertMode } from "../lib/types";
 import { cn, timeAgo } from "../lib/utils";
 import { intlLocale, t, tk, tx } from "../lib/i18n";
 import { ProtectionCard } from "./protection";
-import { Badge, Button, Card, CopyButton, Empty, Field, Input, Loading, Menu, MenuItem, Modal, Select, Switch, Table, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyButton, Empty, Field, IconTile, Input, Loading, Menu, MenuItem, Modal, Select, Switch, Table, useConfirm } from "./ui";
 
 const dnsTone: Record<DNSStatus, { label: string; tone: "success" | "warning" | "danger" | "info" | "neutral" }> = {
   ok: { label: tk("Verified"), tone: "success" },
@@ -19,6 +19,11 @@ const dnsTone: Record<DNSStatus, { label: string; tone: "success" | "warning" | 
 };
 
 const wwwLabel: Record<WWWRedirect, string> = { none: tk("Disabled"), "to-www": "→ www", "to-apex": tk("→ non-www") };
+
+// The header of the block inside its card: title and description, then the
+// actions, stacked on a phone (the header of Card squeezes a long description
+// next to the buttons there).
+const blockHeader = "flex flex-col gap-3 border-b border-border px-4 py-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between lg:gap-6";
 
 export function DNSBadge({ d }: { d: Pick<AppDomain, "dns_status" | "dns_detail" | "dns_checked_at"> }) {
   const s = dnsTone[d.dns_status] ?? dnsTone.unknown;
@@ -80,7 +85,7 @@ export function CertBadge({ d }: { d: Pick<AppDomain, "https" | "cert_status" | 
       <Badge tone={certTone[d.cert_status] ?? "neutral"}>
         <ShieldCheck /> {certText[d.cert_status] ? t(certText[d.cert_status]) : d.cert_status}
       </Badge>
-      {days !== null && d.cert_status !== "local" && <span className="text-2xs text-muted">{days >= 0 ? t("{n} day left|{n} days left", { n: days }) : t("{n} day ago|{n} days ago", { n: -days })}</span>}
+      {days !== null && d.cert_status !== "local" && <span className="tabular whitespace-nowrap text-2xs text-subtle">{days >= 0 ? t("{n} day left|{n} days left", { n: days }) : t("{n} day ago|{n} days ago", { n: -days })}</span>}
     </span>
   );
 }
@@ -185,172 +190,263 @@ export function DomainsTab({ app }: { app: ApplicationDetail }) {
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold tracking-[-0.01em]">{t("Domains")}</h2>
-          <p className="text-[13px] text-subtle">
-            {t("{n} domain · traffic is served by Traefik with automatic Let's Encrypt certificates|{n} domains · traffic is served by Traefik with automatic Let's Encrypt certificates", { n: domains.length })}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-60">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-            <Input className="pl-8" placeholder={t("Search domains")} value={q} onChange={(e) => setQ(e.target.value)} />
-          </div>
-          <Button icon={<RefreshCw />} loading={checkAll.isPending} disabled={!domains.length} onClick={() => checkAll.mutate()}>
-            {t("Check all DNS")}
-          </Button>
-          <Button icon={<Globe />} disabled={!domains.length} onClick={() => setShowRecords(true)}>
-            {t("DNS records")}
-          </Button>
-          <Button icon={<Globe />} onClick={openGenerated} title={t("Generate a domain on the server's wildcard, sslip.io or *.localhost")}>
-            {t("Generate domain")}
-          </Button>
-          <Button variant="primary" icon={<Plus />} onClick={openNew}>
-            {t("Add domain")}
-          </Button>
-        </div>
-      </div>
-
-      {domains.length > 0 && (
-        <div className="flex items-center justify-end gap-3">
-          <span className="flex items-center gap-1.5 text-[13px] text-muted">
-            {t("Redirect HTTP to HTTPS")}
-            <span title={t("Issue TLS certificates and permanently redirect plain HTTP requests on every domain.")}>
-              <CircleHelp className="size-3.5 text-faint" />
-            </span>
-          </span>
-          <Select className="w-36" value={allHTTPS ? "on" : "off"} onChange={(e) => setHTTPS.mutate(e.target.value === "on")}>
-            <option value="on">{t("Enabled")}</option>
-            <option value="off">{t("Disabled")}</option>
-          </Select>
-        </div>
+  const canRenew = (d: AppDomain) => d.https && d.cert_mode !== "custom" && d.cert_status !== "local";
+  const askRenew = async (d: AppDomain) => {
+    if (await confirm({ title: t("Renew the certificate of {host}?", { host: d.host }), description: t("The proxy on the server restarts for a few seconds to request a fresh certificate. Renewals are automatic — use this only if a certificate is stuck."), confirmText: t("Renew now") }))
+      renew.mutate(d.id);
+  };
+  const edit = (d: AppDomain) =>
+    setForm({ id: d.id, domain: domainURL(d), port: d.port ? String(d.port) : "", service: d.service, https: d.https, www_redirect: d.www_redirect, indexing: d.indexing, cert_mode: (d.cert_mode || "auto") as CertMode });
+  const askRemove = async (d: AppDomain) => {
+    if (await confirm({ title: t("Remove {domain}?", { domain: d.host + d.path }), description: t("Traffic to this domain stops reaching the application immediately."), danger: true, confirmText: t("Remove domain") }))
+      remove.mutate(d.id);
+  };
+  // The actions of one domain: a row of buttons in the table, one menu in the stacked rows of a phone.
+  const actions = (d: AppDomain) => (
+    <div className="flex shrink-0 justify-end gap-0.5">
+      {canRenew(d) && (
+        <Button size="icon-sm" variant="ghost" title={t("Renew certificate now")} aria-label={t("Renew certificate now")} loading={renew.isPending && renew.variables === d.id} onClick={() => askRenew(d)}>
+          {!(renew.isPending && renew.variables === d.id) && <ShieldCheck />}
+        </Button>
       )}
+      <Button size="icon-sm" variant="ghost" title={t("Re-check DNS")} aria-label={t("Re-check DNS")} loading={checking === d.id} onClick={() => checkOne(d)}>
+        {checking !== d.id && <RefreshCw />}
+      </Button>
+      <Button size="icon-sm" variant="ghost" title={t("Edit")} aria-label={t("Edit")} onClick={() => edit(d)}>
+        <Pencil />
+      </Button>
+      <Button size="icon-sm" variant="ghost" title={t("Remove")} aria-label={t("Remove")} onClick={() => askRemove(d)}>
+        <Trash2 className="text-danger" />
+      </Button>
+    </div>
+  );
+  const rowMenu = (d: AppDomain) => {
+    const busy = checking === d.id || (renew.isPending && renew.variables === d.id);
+    return (
+      <Menu
+        className="shrink-0"
+        trigger={
+          <Button size="icon" variant="ghost" title={t("More actions")} aria-label={t("More actions")} loading={busy}>
+            {!busy && <Ellipsis />}
+          </Button>
+        }
+      >
+        <MenuItem icon={<Pencil />} onClick={() => edit(d)}>
+          {t("Edit")}
+        </MenuItem>
+        <MenuItem icon={<RefreshCw />} onClick={() => checkOne(d)}>
+          {t("Re-check DNS")}
+        </MenuItem>
+        {canRenew(d) && (
+          <MenuItem icon={<ShieldCheck />} onClick={() => askRenew(d)}>
+            {t("Renew certificate now")}
+          </MenuItem>
+        )}
+        <MenuItem danger icon={<Trash2 />} onClick={() => askRemove(d)}>
+          {t("Remove")}
+        </MenuItem>
+      </Menu>
+    );
+  };
+  const protocol = (d: AppDomain) =>
+    d.https ? (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap">
+        HTTP <ArrowRight className="size-3" /> HTTPS
+      </span>
+    ) : (
+      t("None")
+    );
 
+  return (
+    <div className="space-y-4 sm:space-y-6">
       <Card>
+        <div className={blockHeader}>
+          <div className="min-w-0">
+            <h3 className="text-[15px] font-semibold leading-5 tracking-[-0.01em]">{t("Domains")}</h3>
+            <p className="mt-1 text-xs leading-relaxed text-subtle">
+              {t("{n} domain · traffic is served by Traefik with automatic Let's Encrypt certificates|{n} domains · traffic is served by Traefik with automatic Let's Encrypt certificates", { n: domains.length })}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button className="max-md:hidden" icon={<RefreshCw />} loading={checkAll.isPending} disabled={!domains.length} onClick={() => checkAll.mutate()}>
+              {t("Check all DNS")}
+            </Button>
+            <Button className="max-md:hidden" icon={<ListChecks />} disabled={!domains.length} onClick={() => setShowRecords(true)}>
+              {t("DNS records")}
+            </Button>
+            <Button className="max-md:hidden" icon={<Wand2 />} onClick={openGenerated} title={t("Generate a domain on the server's wildcard, sslip.io or *.localhost")}>
+              {t("Generate domain")}
+            </Button>
+            {/* Below the tablet width the secondary actions fold into one menu. */}
+            <Menu
+              className="md:hidden"
+              trigger={
+                <Button size="icon" title={t("More actions")} aria-label={t("More actions")} loading={checkAll.isPending}>
+                  {!checkAll.isPending && <Ellipsis />}
+                </Button>
+              }
+            >
+              <MenuItem icon={<Wand2 />} onClick={openGenerated}>
+                {t("Generate domain")}
+              </MenuItem>
+              {domains.length > 0 && (
+                <>
+                  <MenuItem icon={<RefreshCw />} onClick={() => checkAll.mutate()}>
+                    {t("Check all DNS")}
+                  </MenuItem>
+                  <MenuItem icon={<ListChecks />} onClick={() => setShowRecords(true)}>
+                    {t("DNS records")}
+                  </MenuItem>
+                </>
+              )}
+            </Menu>
+            <Button variant="primary" className="max-md:order-first max-sm:h-10 max-sm:flex-1 max-sm:justify-center" icon={<Plus />} onClick={openNew}>
+              {t("Add domain")}
+            </Button>
+          </div>
+        </div>
         {domains.length === 0 ? (
-          <div className="p-4">
+          <div className="p-4 sm:p-5">
             <Empty
               compact
               icon={<Globe />}
               title={t("No domains yet")}
               description={t("Add a domain to expose this application over HTTPS. Point its DNS A/AAAA record to the server first.")}
               action={
-                <div className="flex gap-2">
-                  <Button icon={<Globe />} onClick={openGenerated}>
+                <>
+                  <Button icon={<Wand2 />} onClick={openGenerated}>
                     {t("Generate domain")}
                   </Button>
                   <Button variant="primary" icon={<Plus />} onClick={openNew}>
                     {t("Add domain")}
                   </Button>
-                </div>
+                </>
               }
             />
           </div>
         ) : (
-          <Table>
-            <thead>
-              <tr>
-                <th>{t("Domain")}</th>
-                {compose && <th>{t("Service")}</th>}
-                <th>{t("Protocol redirect")}</th>
-                <th>{t("Domain redirect")}</th>
-                <th className="!text-right">{t("Internal port")}</th>
-                <th className="!text-center">{t("Search indexing")}</th>
-                <th>{t("DNS status")}</th>
-                <th>{t("Certificate")}</th>
-                <th className="!text-right">{t("Actions")}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <>
+            <div className="flex flex-col gap-3 border-b border-border bg-surface-2/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+                <Input className="pl-9" placeholder={t("Search domains")} value={q} onChange={(e) => setQ(e.target.value)} />
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-muted">
+                  {t("Redirect HTTP to HTTPS")}
+                  <span className="shrink-0" title={t("Issue TLS certificates and permanently redirect plain HTTP requests on every domain.")}>
+                    <CircleHelp className="size-3.5 text-faint" />
+                  </span>
+                </span>
+                <Select className="w-32 shrink-0" value={allHTTPS ? "on" : "off"} onChange={(e) => setHTTPS.mutate(e.target.value === "on")}>
+                  <option value="on">{t("Enabled")}</option>
+                  <option value="off">{t("Disabled")}</option>
+                </Select>
+              </div>
+            </div>
+
+            {/* Phones and tablets: one stacked row per domain. */}
+            <div className="divide-y divide-border xl:hidden">
               {list.map((d) => (
-                <tr key={d.id}>
-                  <td className="max-w-md">
-                    <a href={domainURL(d)} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-2 font-medium hover:underline">
-                      <Globe className="size-4 shrink-0 text-faint" />
-                      <span className="truncate">{domainURL(d)}</span>
+                <div key={d.id} className="px-4 py-3.5 sm:px-5">
+                  <div className="flex items-start gap-2">
+                    <a href={domainURL(d)} target="_blank" rel="noreferrer" className="flex min-w-0 flex-1 items-start gap-2.5 py-1.5 text-[13px] font-medium hover:underline">
+                      <Globe className="mt-0.5 size-4 shrink-0 text-faint" />
+                      <span className="min-w-0 break-all">{domainURL(d)}</span>
                     </a>
-                  </td>
-                  {compose && (
-                    <td>
-                      <Badge>{d.service || app.compose_service || t("Main service")}</Badge>
-                    </td>
-                  )}
-                  <td className="text-muted">
-                    {d.https ? (
-                      <span className="inline-flex items-center gap-1">
-                        HTTP <ArrowRight className="size-3" /> HTTPS
-                      </span>
-                    ) : (
-                      t("None")
-                    )}
-                  </td>
-                  <td className="text-muted">{t(wwwLabel[d.www_redirect])}</td>
-                  <td className="text-right tabular-nums">{portOf(d)}</td>
-                  <td className="text-center">{d.indexing ? <Check className="mx-auto size-4 text-success" /> : <X className="mx-auto size-4 text-faint" />}</td>
-                  <td>
+                    {rowMenu(d)}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-start gap-x-2 gap-y-1.5 pl-[26px]">
                     <DNSBadge d={d} />
-                  </td>
-                  <td>
                     <CertBadge d={d} />
-                  </td>
-                  <td>
-                    <div className="flex justify-end gap-0.5">
-                      {d.https && d.cert_mode !== "custom" && d.cert_status !== "local" && (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          title={t("Renew certificate now")}
-                          loading={renew.isPending && renew.variables === d.id}
-                          onClick={async () => {
-                            if (await confirm({ title: t("Renew the certificate of {host}?", { host: d.host }), description: t("The proxy on the server restarts for a few seconds to request a fresh certificate. Renewals are automatic — use this only if a certificate is stuck."), confirmText: t("Renew now") }))
-                              renew.mutate(d.id);
-                          }}
-                        >
-                          <ShieldCheck />
-                        </Button>
-                      )}
-                      <Button size="icon-sm" variant="ghost" title={t("Re-check DNS")} loading={checking === d.id} onClick={() => checkOne(d)}>
-                        <RefreshCw />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title={t("Edit")}
-                        onClick={() => setForm({ id: d.id, domain: domainURL(d), port: d.port ? String(d.port) : "", service: d.service, https: d.https, www_redirect: d.www_redirect, indexing: d.indexing, cert_mode: (d.cert_mode || "auto") as CertMode })}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        title={t("Remove")}
-                        onClick={async () => {
-                          if (await confirm({ title: t("Remove {domain}?", { domain: d.host + d.path }), description: t("Traffic to this domain stops reaching the application immediately."), danger: true, confirmText: t("Remove domain") }))
-                            remove.mutate(d.id);
-                        }}
-                      >
-                        <Trash2 className="text-danger" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
+                    {compose && <Badge>{d.service || app.compose_service || t("Main service")}</Badge>}
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 pl-[26px] text-xs text-subtle">
+                    <span className="tabular">
+                      {t("Internal port")} {portOf(d)}
+                    </span>
+                    {d.https && <span>{protocol(d)}</span>}
+                    {d.www_redirect !== "none" && <span>{t(wwwLabel[d.www_redirect])}</span>}
+                    <span className="inline-flex items-center gap-1">
+                      {d.indexing ? <Check className="size-3.5 text-success" /> : <X className="size-3.5 text-faint" />}
+                      {t("Search indexing")}
+                    </span>
+                  </div>
+                </div>
               ))}
-            </tbody>
-          </Table>
+            </div>
+
+            <Table className="max-xl:hidden">
+              <thead>
+                <tr>
+                  <th>{t("Domain")}</th>
+                  {compose && <th>{t("Service")}</th>}
+                  <th className="hidden 2xl:table-cell">{t("Protocol redirect")}</th>
+                  <th className="hidden 2xl:table-cell">{t("Domain redirect")}</th>
+                  <th className="!text-right">{t("Internal port")}</th>
+                  <th className="hidden !text-center 2xl:table-cell">{t("Search indexing")}</th>
+                  <th>{t("DNS status")}</th>
+                  <th>{t("Certificate")}</th>
+                  <th className="!text-right">{t("Actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((d) => (
+                  <tr key={d.id}>
+                    <td className="max-w-xs 2xl:max-w-md">
+                      <a href={domainURL(d)} target="_blank" rel="noreferrer" className="inline-flex max-w-full items-center gap-2 font-medium hover:underline" title={domainURL(d)}>
+                        <Globe className="size-4 shrink-0 text-faint" />
+                        <span className="truncate">{domainURL(d)}</span>
+                      </a>
+                      {/* What the hidden columns say, for the widths where they are hidden. */}
+                      {(d.www_redirect !== "none" || !d.indexing) && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 pl-6 text-xs text-subtle 2xl:hidden">
+                          {d.www_redirect !== "none" && <span>{t(wwwLabel[d.www_redirect])}</span>}
+                          {!d.indexing && (
+                            <span className="inline-flex items-center gap-1">
+                              <X className="size-3.5 text-faint" />
+                              {t("Search indexing")}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    {compose && (
+                      <td>
+                        <Badge>{d.service || app.compose_service || t("Main service")}</Badge>
+                      </td>
+                    )}
+                    <td className="hidden text-muted 2xl:table-cell">{protocol(d)}</td>
+                    <td className="hidden text-muted 2xl:table-cell">{t(wwwLabel[d.www_redirect])}</td>
+                    <td className="text-right tabular-nums">{portOf(d)}</td>
+                    <td className="hidden text-center 2xl:table-cell">{d.indexing ? <Check className="mx-auto size-4 text-success" /> : <X className="mx-auto size-4 text-faint" />}</td>
+                    <td>
+                      <DNSBadge d={d} />
+                    </td>
+                    <td>
+                      <CertBadge d={d} />
+                    </td>
+                    <td>{actions(d)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            {list.length === 0 && <p className="px-4 py-8 text-center text-[13px] text-subtle sm:px-5">{t("Not found")}</p>}
+          </>
         )}
       </Card>
 
       {domains.some((d) => d.dns_status === "mismatch" || d.dns_status === "unresolved") && (
-        <div className="rounded-lg border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] text-muted">
-          {tx("Some domains don't point to this server yet. Certificates can only be issued once DNS resolves to {addresses}.", {
-            addresses: <span className="font-mono text-fg">{data!.server_addresses.join(", ") || t("the server's public IP")}</span>,
-          })}{" "}
-          <button className="font-medium text-fg underline" onClick={() => setShowRecords(true)}>
-            {t("Show required DNS records")}
-          </button>
+        <div className="flex items-start gap-3 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] leading-relaxed text-muted">
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" />
+          <div className="min-w-0">
+            {tx("Some domains don't point to this server yet. Certificates can only be issued once DNS resolves to {addresses}.", {
+              addresses: <span className="break-all font-mono text-xs text-fg">{data!.server_addresses.join(", ") || t("the server's public IP")}</span>,
+            })}{" "}
+            <button className="font-medium text-fg underline" onClick={() => setShowRecords(true)}>
+              {t("Show required DNS records")}
+            </button>
+          </div>
         </div>
       )}
 
@@ -438,7 +534,7 @@ function DomainModal({
               </Select>
             </Field>
           </div>
-          <div className="space-y-4 rounded-lg border border-border bg-surface-2/40 p-4">
+          <div className="space-y-4 rounded-lg border border-border bg-surface-2/50 p-4">
             <Switch checked={form.https} onChange={(v) => set({ https: v })} label="HTTPS" description={t("Issue a Let's Encrypt certificate and redirect HTTP → HTTPS.")} />
             {form.https && (
               <Field label={t("Certificate")} hint={form.cert_mode === "dns" ? t("Uses the DNS provider from Settings → Certificates. Required for wildcard and internal-only domains.") : form.cert_mode === "custom" ? t("Served from a certificate uploaded in Settings → Certificates.") : t("Let's Encrypt over HTTP-01; the domain must be reachable from the internet on port 80.")}>
@@ -468,7 +564,7 @@ function DNSRecordsModal({ appId, open, onClose }: { appId: number; open: boolea
       {isLoading ? (
         <Loading rows={2} />
       ) : !data?.server_addresses ? (
-        <p className="text-[13px] text-muted">
+        <p className="text-[13px] leading-relaxed text-muted">
           {tx("The server's public IP is unknown. Set it in {path} to generate the records.", {
             path: <span className="font-medium text-fg">{t("Settings → General → Network addresses")}</span>,
           })}
@@ -490,9 +586,9 @@ function DNSRecordsModal({ appId, open, onClose }: { appId: number; open: boolea
                   <td>
                     <Badge>{r.type}</Badge>
                   </td>
-                  <td className="font-mono text-xs">{r.name}</td>
-                  <td className={cn("font-mono text-xs")}>{r.value}</td>
-                  <td className="text-right">
+                  <td className="break-all font-mono text-xs">{r.name}</td>
+                  <td className={cn("break-all font-mono text-xs")}>{r.value}</td>
+                  <td className="!px-1 text-right">
                     <CopyButton value={r.value} />
                   </td>
                 </tr>
@@ -513,7 +609,7 @@ export function DomainLinks({ appId, extra = [] }: { appId: number; extra?: stri
   return (
     <Menu
       trigger={
-        <Button icon={<Globe />} trailing={<span className="text-2xs text-subtle">{count}</span>}>
+        <Button icon={<Globe />} trailing={<span className="tabular rounded-full bg-surface-3 px-1.5 text-2xs text-muted">{count}</span>}>
           {t("Links")}
         </Button>
       }
@@ -521,14 +617,14 @@ export function DomainLinks({ appId, extra = [] }: { appId: number; extra?: stri
       {extra.map((u) => (
         <a key={u} href={u} target="_blank" rel="noreferrer">
           <MenuItem icon={<Globe />}>
-            <span className="truncate">{u}</span>
+            <span className="block max-w-[70vw] truncate sm:max-w-sm">{u}</span>
           </MenuItem>
         </a>
       ))}
       {(data?.domains ?? []).map((d) => (
         <a key={d.id} href={domainURL(d)} target="_blank" rel="noreferrer">
           <MenuItem icon={<Globe />}>
-            <span className="truncate">{domainURL(d)}</span>
+            <span className="block max-w-[70vw] truncate sm:max-w-sm">{domainURL(d)}</span>
           </MenuItem>
         </a>
       ))}
@@ -597,14 +693,17 @@ export function AccessCallout({ app }: { app: ApplicationDetail }) {
 
   if (!data || (data.domains ?? []).length > 0 || app.ports_mapping.trim() || app.build_pack === "compose") return null;
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-warning/30 bg-warning-soft px-5 py-4">
-      <Globe className="size-5 shrink-0 text-warning" />
+    <div className="flex flex-col gap-4 rounded-xl border border-warning/25 bg-warning-soft p-4 sm:p-5 lg:flex-row lg:items-center">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+      <IconTile tone="warning">
+        <Globe />
+      </IconTile>
       <div className="min-w-0 flex-1">
-        <div className="text-[13px] font-semibold">{t("Not reachable from your browser yet")}</div>
-        <p className="mt-0.5 text-xs leading-relaxed text-muted">
+        <div className="text-[15px] font-semibold leading-5">{t("Not reachable from your browser yet")}</div>
+        <p className="mt-1 text-xs leading-relaxed text-muted">
           {tx("The container only listens inside the Docker network at {address}. Add a domain to route it through the proxy, or publish port {port} directly on the server.", {
             address: (
-              <code className="font-mono text-fg">
+              <code className="break-all font-mono text-fg">
                 http://{app.uuid}:{app.port}
               </code>
             ),
@@ -612,11 +711,12 @@ export function AccessCallout({ app }: { app: ApplicationDetail }) {
           })}
         </p>
       </div>
-      <div className="flex gap-2">
-        <Button size="sm" onClick={() => publish.mutate()} loading={publish.isPending}>
+      </div>
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row max-sm:[&>button]:h-10 max-sm:[&>button]:justify-center">
+        <Button onClick={() => publish.mutate()} loading={publish.isPending}>
           {t("Publish port {port}", { port: app.port })}
         </Button>
-        <Button size="sm" variant="primary" icon={<Globe />} onClick={() => generate.mutate()} loading={generate.isPending}>
+        <Button variant="primary" icon={<Wand2 />} onClick={() => generate.mutate()} loading={generate.isPending}>
           {t("Generate domain")}
         </Button>
       </div>

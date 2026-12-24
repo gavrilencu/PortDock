@@ -43,7 +43,7 @@ export function ServersPage() {
       {isLoading ? (
         <Loading />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 sm:max-md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-3">
           {data!.map((s) => (
             <ServerCard key={s.id} s={s} />
           ))}

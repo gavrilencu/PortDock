@@ -46,39 +46,49 @@ export function BuildSettings<T extends BuildValues>({ value, onChange, suggesti
   return (
     <div className="space-y-5">
       <div>
-        <div className="mb-2 flex items-center justify-between">
+        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
           <span className="text-[13px] font-medium">{t("Deployment type")}</span>
           {suggestion && (
-            <span className="flex items-center gap-1.5 text-xs text-subtle">
-              <Sparkles className="size-3.5" /> {suggestion.reason}
+            <span className="flex min-w-0 items-center gap-1.5 text-xs text-subtle">
+              <Sparkles className="size-3.5 shrink-0 text-accent" /> <span className="min-w-0">{suggestion.reason}</span>
             </span>
           )}
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
           {BUILD_PACKS.map((b) => {
             const active = value.build_pack === b.id;
+            const suggested = suggestion?.build_pack === b.id;
             return (
               <button
                 type="button"
                 key={b.id}
                 onClick={() => choose(b.id)}
                 title={t(b.description)}
+                aria-pressed={active}
                 className={cn(
-                  "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors [&_svg]:size-4",
-                  active ? "border-fg bg-surface-2 ring-1 ring-fg" : "border-border bg-surface hover:border-border-strong",
+                  "relative flex min-h-11 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] [&_svg]:size-4 [&_svg]:shrink-0",
+                  active ? "border-accent bg-accent-soft" : "border-border bg-surface hover:border-border-strong hover:bg-surface-2/60",
                 )}
               >
-                <span className={cn(active ? "text-fg" : "text-faint")}>{icons[b.id] ?? <FileCode />}</span>
+                <span className={cn(active ? "text-accent" : "text-faint")}>{icons[b.id] ?? <FileCode />}</span>
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{t(b.label)}</span>
-                {suggestion?.build_pack === b.id && <Badge tone="accent">{t("Suggested")}</Badge>}
+                {/* On two narrow columns the word does not fit next to the name: there it is a dot in the corner. */}
+                {suggested && (
+                  <>
+                    <Badge tone="accent" className="max-sm:hidden">
+                      {t("Suggested")}
+                    </Badge>
+                    <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent sm:hidden" title={t("Suggested")} />
+                  </>
+                )}
               </button>
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-subtle">{t(info.description)}</p>
+        <p className="mt-2.5 text-xs leading-relaxed text-subtle">{t(info.description)}</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         {has("dockerfile_path") && (
           <Field label={t("Dockerfile path")} hint={t("Relative to the base directory.")}>
             <Input value={value.dockerfile_path} onChange={(e) => onChange({ dockerfile_path: e.target.value })} />

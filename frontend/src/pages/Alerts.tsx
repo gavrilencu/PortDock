@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellRing, Check, CircleCheck, Pencil, Plus, Siren, Trash2 } from "lucide-react";
+import { BellRing, Check, CircleCheck, Clock, Pencil, Plus, Siren, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { t, tk } from "../lib/i18n";
 import { duration, timeAgo } from "../lib/utils";
 import { AdminOnly } from "../components/Layout";
-import { Badge, Button, Card, Empty, Field, Input, Loading, Modal, PageHeader, Select, Switch, Table, Tabs, useConfirm } from "../components/ui";
+import { Badge, Button, Card, Empty, Field, IconTile, Input, Loading, Modal, PageHeader, Select, Switch, Table, Tabs, useConfirm } from "../components/ui";
 
 export interface AlertEvent {
   id: number;
@@ -73,6 +73,7 @@ function condition(r: AlertRule) {
   }
 }
 
+/** Alerts as stacked rows: what fired, on what, since when, and the acknowledgement. */
 function AlertsTable({ events, history }: { events: AlertEvent[]; history?: boolean }) {
   const qc = useQueryClient();
   const ack = useMutation({
@@ -81,47 +82,48 @@ function AlertsTable({ events, history }: { events: AlertEvent[]; history?: bool
     onError: (e) => toast.error(e.message),
   });
   return (
-    <Table>
-      <thead>
-        <tr>
-          <th>{t("Alert")}</th>
-          <th>{t("Target")}</th>
-          <th>{history ? t("Duration") : t("Since")}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
-        {events.map((e) => (
-          <tr key={e.id}>
-            <td>
-              <div className="flex items-center gap-2">
-                {e.status === "firing" ? <span className="pulse-dot relative inline-flex size-2 rounded-full bg-danger" /> : <CircleCheck className="size-4 text-success" />}
-                <span className="font-medium">{e.rule_name}</span>
-                <SeverityBadge s={e.severity} />
+    <div className="divide-y divide-border">
+      {events.map((e) => {
+        const firing = e.status === "firing";
+        return (
+          <div key={e.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <IconTile tone={firing ? (e.severity === "critical" ? "danger" : "warning") : "success"}>{firing ? <Siren /> : <CircleCheck />}</IconTile>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="min-w-0 break-words text-[13px] font-semibold">{e.rule_name}</span>
+                  <SeverityBadge s={e.severity} />
+                  {firing && <span className="pulse-dot relative inline-flex size-2 rounded-full bg-danger text-danger" />}
+                </div>
+                <div className="mt-0.5 break-words text-xs leading-relaxed text-subtle">{e.message}</div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
+                  <span>{scopeLabel[e.scope] ? t(scopeLabel[e.scope]) : e.scope}</span>
+                  <Link to={`/${scopePath[e.scope]}/${e.ref_id}`} className="font-medium text-fg hover:text-accent">
+                    {e.target_name}
+                  </Link>
+                  <span className="text-faint">·</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="size-3 text-faint" />
+                    {history ? t("Duration") : t("Since")}: {e.status === "resolved" ? duration(e.started_at, e.resolved_at) : timeAgo(e.started_at)}
+                  </span>
+                </div>
               </div>
-              <div className="mt-0.5 pl-4 text-xs text-muted">{e.message}</div>
-            </td>
-            <td>
-              <Link to={`/${scopePath[e.scope]}/${e.ref_id}`} className="font-medium hover:underline">
-                {e.target_name}
-              </Link>
-              <div className="text-xs text-muted">{scopeLabel[e.scope] ? t(scopeLabel[e.scope]) : e.scope}</div>
-            </td>
-            <td className="text-xs text-muted">{e.status === "resolved" ? duration(e.started_at, e.resolved_at) : timeAgo(e.started_at)}</td>
-            <td className="text-right">
-              {e.status === "firing" &&
-                (e.acknowledged_by ? (
-                  <span className="text-xs text-muted">{t("Acknowledged by {name}", { name: e.acknowledged_by_name })}</span>
-                ) : (
-                  <Button size="sm" icon={<Check />} loading={ack.isPending && ack.variables === e.id} onClick={() => ack.mutate(e.id)}>
-                    {t("Acknowledge")}
-                  </Button>
-                ))}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
+            </div>
+            {firing &&
+              (e.acknowledged_by ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-subtle max-sm:pl-[52px]">
+                  <Check className="size-3.5 text-success" />
+                  {t("Acknowledged by {name}", { name: e.acknowledged_by_name })}
+                </span>
+              ) : (
+                <Button icon={<Check />} className="justify-center max-sm:w-full" loading={ack.isPending && ack.variables === e.id} onClick={() => ack.mutate(e.id)}>
+                  {t("Acknowledge")}
+                </Button>
+              ))}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
@@ -160,8 +162,8 @@ function RuleModal({ draft, metrics, onClose }: { draft: Draft | null; metrics: 
         </Button>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label={t("Name")} className="md:col-span-2">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label={t("Name")} className="sm:col-span-2">
           <Input value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="API memory high" autoFocus />
         </Field>
         <Field label={t("Applies to")}>
@@ -234,13 +236,13 @@ function Rules() {
   if (q.isLoading) return <Loading />;
   const { rules, metrics, channels } = q.data!;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card
         title={t("Rules")}
         description={t("Evaluated every minute against the collected metrics.")}
         actions={
           <AdminOnly>
-            <Button size="sm" variant="primary" icon={<Plus />} onClick={() => setDraft({ scope: "server", metric: "cpu", threshold: 80, duration: 5, severity: "warning" })}>
+            <Button variant="primary" icon={<Plus />} onClick={() => setDraft({ scope: "server", metric: "cpu", threshold: 80, duration: 5, severity: "warning" })}>
               {t("New rule")}
             </Button>
           </AdminOnly>
@@ -250,48 +252,56 @@ function Rules() {
           <thead>
             <tr>
               <th>{t("Rule")}</th>
-              <th>{t("Applies to")}</th>
-              <th>{t("Condition")}</th>
-              <th>{t("Enabled")}</th>
+              <th className="hidden md:table-cell">{t("Applies to")}</th>
+              <th className="hidden md:table-cell">{t("Condition")}</th>
+              <th className="w-px">{t("Enabled")}</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {rules.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <div className="flex items-center gap-2 font-medium">
-                    {r.name} <SeverityBadge s={r.severity} />
-                  </div>
-                </td>
-                <td className="text-xs text-muted">{r.target_id ? `${t(scopeLabel[r.scope])} #${r.target_id}` : t(scopeAll[r.scope])}</td>
-                <td className="text-xs">
-                  <span className="font-medium">{metricLabel[r.metric] ? t(metricLabel[r.metric]) : r.metric}</span> <span className="text-muted">{condition(r)}</span>
-                </td>
-                <td>
-                  <Switch checked={r.enabled} onChange={() => toggle.mutate(r)} />
-                </td>
-                <td className="text-right">
-                  <AdminOnly>
-                    <div className="flex justify-end gap-1">
-                      <Button size="icon-sm" variant="ghost" title={t("Edit")} onClick={() => setDraft(r)}>
-                        <Pencil />
-                      </Button>
-                      <Button size="icon-sm" variant="ghost" title={t("Delete")} onClick={async () => (await confirm({ title: t("Delete \"{name}\"?", { name: r.name }), danger: true, confirmText: t("Delete") })) && del.mutate(r.id)}>
-                        <Trash2 className="text-danger" />
-                      </Button>
+            {rules.map((r) => {
+              const target = r.target_id ? `${t(scopeLabel[r.scope])} #${r.target_id}` : t(scopeAll[r.scope]);
+              const metricName = metricLabel[r.metric] ? t(metricLabel[r.metric]) : r.metric;
+              return (
+                <tr key={r.id}>
+                  <td className="max-md:w-full max-md:max-w-0">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="min-w-0 truncate font-medium">{r.name}</span>
+                      <SeverityBadge s={r.severity} />
                     </div>
-                  </AdminOnly>
-                </td>
-              </tr>
-            ))}
+                    <div className="mt-0.5 text-xs leading-relaxed text-subtle md:hidden">
+                      {target} · <span className="font-medium text-muted">{metricName}</span> {condition(r)}
+                    </div>
+                  </td>
+                  <td className="hidden text-xs text-muted md:table-cell">{target}</td>
+                  <td className="hidden text-xs md:table-cell">
+                    <span className="font-medium">{metricName}</span> <span className="text-muted">{condition(r)}</span>
+                  </td>
+                  <td>
+                    <Switch checked={r.enabled} onChange={() => toggle.mutate(r)} />
+                  </td>
+                  <td className="text-right">
+                    <AdminOnly>
+                      <div className="flex justify-end gap-0.5">
+                        <Button size="icon-sm" variant="ghost" title={t("Edit")} onClick={() => setDraft(r)}>
+                          <Pencil />
+                        </Button>
+                        <Button size="icon-sm" variant="ghost" title={t("Delete")} onClick={async () => (await confirm({ title: t("Delete \"{name}\"?", { name: r.name }), danger: true, confirmText: t("Delete") })) && del.mutate(r.id)}>
+                          <Trash2 className="text-danger" />
+                        </Button>
+                      </div>
+                    </AdminOnly>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </Table>
       </Card>
 
       <Card title={t("Delivery")} description={t("Notification channels that receive alert and recovery messages.")}>
         {channels.length === 0 ? (
-          <div className="p-5">
+          <div className="p-4 sm:p-5">
             <Empty
               compact
               icon={<BellRing />}
@@ -307,10 +317,13 @@ function Rules() {
         ) : (
           <div className="divide-y divide-border">
             {channels.map((c) => (
-              <div key={c.id} className="flex items-center gap-3 px-5 py-3">
+              <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+                <IconTile size="sm" tone={c.enabled ? "accent" : "neutral"}>
+                  <BellRing />
+                </IconTile>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium">{c.name}</div>
-                  <div className="text-xs capitalize text-muted">
+                  <div className="truncate text-[13px] font-medium">{c.name}</div>
+                  <div className="text-xs capitalize text-subtle">
                     {c.type}
                     {!c.enabled && ` · ${t("disabled")}`}
                   </div>
@@ -336,6 +349,7 @@ export function AlertsPage() {
   return (
     <>
       <PageHeader
+        icon={<Siren />}
         title={t("Alerts")}
         subtitle={t("Threshold alerts on servers, applications, databases and services.")}
         meta={

@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleCheck, ExternalLink, Pencil, Plus, Save, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ChevronRight, CircleCheck, ExternalLink, Pencil, Plus, Save, ShieldCheck, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import { t } from "../lib/i18n";
 import type { Settings, SSOPreset, SSOProvider } from "../lib/types";
 import { LDAPCard } from "./ldap";
-import { Button, Card, CopyField, Empty, Field, Input, Loading, Modal, PasswordInput, Select, Switch, Table, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyField, Empty, Field, Input, Loading, Modal, PasswordInput, Select, Switch, useConfirm } from "./ui";
 
+// The marks carry the providers' own brand colors, which no token can express.
 const kindColors: Record<string, string> = {
   entra: "bg-[#0078d4] text-white",
   google: "bg-white text-[#4285f4] border border-border",
@@ -15,7 +16,7 @@ const kindColors: Record<string, string> = {
   keycloak: "bg-[#4d4d4d] text-white",
   authentik: "bg-[#fd4b2d] text-white",
   gitlab: "bg-[#fc6d26] text-white",
-  oidc: "bg-inverse text-inverse-fg",
+  oidc: "bg-accent text-accent-fg",
 };
 
 export function ProviderMark({ kind, name, className = "size-8 text-xs" }: { kind: string; name: string; className?: string }) {
@@ -53,7 +54,7 @@ function PolicyCard() {
         </Button>
       }
     >
-      <div className="grid gap-5 p-5 md:grid-cols-2">
+      <div className="grid gap-5 p-4 sm:p-5 md:grid-cols-2 md:gap-6">
         <Field label={t("Require two-factor authentication")} hint={t("Users without 2FA must enroll at their next sign-in. Single sign-on sessions rely on the identity provider's MFA.")}>
           <Select value={f.require_2fa} onChange={(e) => setF({ ...f, require_2fa: e.target.value })}>
             <option value="off">{t("Optional")}</option>
@@ -61,7 +62,7 @@ function PolicyCard() {
             <option value="all">{t("Required for everyone")}</option>
           </Select>
         </Field>
-        <div className="pt-1">
+        <div className="rounded-lg border border-border bg-surface-2/40 p-3.5 md:self-start">
           <Switch
             checked={f.password_login !== "false"}
             onChange={(v) => setF({ ...f, password_login: v ? "true" : "false" })}
@@ -71,6 +72,16 @@ function PolicyCard() {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** A titled group of fields inside the provider dialog. */
+function Section({ title, children }: { title: ReactNode; children: ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-xl border border-border">
+      <div className="border-b border-border bg-surface-2/50 px-4 py-2.5 text-[13px] font-semibold">{title}</div>
+      <div className="grid gap-4 p-4 sm:grid-cols-2">{children}</div>
+    </div>
   );
 }
 
@@ -127,15 +138,21 @@ function ProviderModal({ initial, presets, redirectBase, onClose }: { initial: F
       {!f.kind ? (
         <div className="grid gap-2 sm:grid-cols-2">
           {presets.map((p) => (
-            <button key={p.kind} onClick={() => choose(p)} className="flex items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:border-border-strong hover:bg-surface-2">
+            <button
+              key={p.kind}
+              type="button"
+              onClick={() => choose(p)}
+              className="group flex min-h-14 items-center gap-3 rounded-lg border border-border bg-surface p-3 text-left transition-colors hover:border-accent hover:bg-accent-soft focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]"
+            >
               <ProviderMark kind={p.kind} name={p.name} />
-              <span className="text-[13px] font-medium">{p.name}</span>
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{p.name}</span>
+              <ChevronRight className="size-4 shrink-0 text-faint transition-colors group-hover:text-accent" />
             </button>
           ))}
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("Display name")} hint={t("Shown on the sign-in button.")}>
               <Input value={f.name ?? ""} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="Contoso SSO" autoFocus />
             </Field>
@@ -154,18 +171,18 @@ function ProviderModal({ initial, presets, redirectBase, onClose }: { initial: F
                   <CircleCheck className="size-3.5" /> {t("Discovery document found")}
                 </span>
               ) : (
-                preset?.issuer.includes("{") && t("Replace the placeholders in {issuer}.", { issuer: preset.issuer })
+                preset?.issuer.includes("{") && <span className="break-all">{t("Replace the placeholders in {issuer}.", { issuer: preset.issuer })}</span>
               )
             }
           >
             <div className="flex gap-2">
-              <Input value={f.issuer ?? ""} onChange={(e) => (setF({ ...f, issuer: e.target.value }), setIssuerOK(null))} placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0" className="font-mono text-xs" />
+              <Input value={f.issuer ?? ""} onChange={(e) => (setF({ ...f, issuer: e.target.value }), setIssuerOK(null))} placeholder="https://login.microsoftonline.com/<tenant-id>/v2.0" className="min-w-0 font-mono text-xs" />
               <Button loading={discover.isPending} disabled={!f.issuer || f.issuer.includes("{")} onClick={() => discover.mutate()}>
                 {t("Test")}
               </Button>
             </div>
           </Field>
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("Client ID")}>
               <Input value={f.client_id ?? ""} onChange={(e) => setF({ ...f, client_id: e.target.value })} className="font-mono text-xs" />
             </Field>
@@ -174,37 +191,31 @@ function ProviderModal({ initial, presets, redirectBase, onClose }: { initial: F
             </Field>
           </div>
 
-          <div className="rounded-lg border border-border">
-            <div className="border-b border-border px-4 py-2.5 text-[13px] font-semibold">{t("Provisioning & access")}</div>
-            <div className="grid gap-4 p-4 md:grid-cols-2">
-              <Switch checked={!!f.auto_register} onChange={(v) => setF({ ...f, auto_register: v })} label={t("Create accounts automatically")} description={t("Just-in-time provisioning on first sign-in. Otherwise only invited users can sign in.")} />
-              <Field label={t("Default role")}>
-                <Select value={f.default_role ?? "member"} onChange={(e) => setF({ ...f, default_role: e.target.value as "admin" | "member" })}>
-                  <option value="member">{t("Member")}</option>
-                  <option value="admin">{t("Admin")}</option>
-                </Select>
-              </Field>
-              <Field label={t("Allowed email domains")} hint={t("Comma-separated. Empty allows any domain.")}>
-                <Input value={f.allowed_domains ?? ""} onChange={(e) => setF({ ...f, allowed_domains: e.target.value })} placeholder="contoso.com, contoso.eu" />
-              </Field>
-              <Switch checked={f.trust_email === true} onChange={(v) => setF({ ...f, trust_email: v })} label={t("Link existing member accounts by email")} description={t("Only when the provider doesn't send email_verified (e.g. Entra ID) and every user of it is trusted. Owners and administrators always connect single sign-on from their profile.")} />
-            </div>
-          </div>
+          <Section title={t("Provisioning & access")}>
+            <Switch checked={!!f.auto_register} onChange={(v) => setF({ ...f, auto_register: v })} label={t("Create accounts automatically")} description={t("Just-in-time provisioning on first sign-in. Otherwise only invited users can sign in.")} />
+            <Field label={t("Default role")}>
+              <Select value={f.default_role ?? "member"} onChange={(e) => setF({ ...f, default_role: e.target.value as "admin" | "member" })}>
+                <option value="member">{t("Member")}</option>
+                <option value="admin">{t("Admin")}</option>
+              </Select>
+            </Field>
+            <Field label={t("Allowed email domains")} hint={t("Comma-separated. Empty allows any domain.")}>
+              <Input value={f.allowed_domains ?? ""} onChange={(e) => setF({ ...f, allowed_domains: e.target.value })} placeholder="contoso.com, contoso.eu" />
+            </Field>
+            <Switch checked={f.trust_email === true} onChange={(v) => setF({ ...f, trust_email: v })} label={t("Link existing member accounts by email")} description={t("Only when the provider doesn't send email_verified (e.g. Entra ID) and every user of it is trusted. Owners and administrators always connect single sign-on from their profile.")} />
+          </Section>
 
-          <div className="rounded-lg border border-border">
-            <div className="border-b border-border px-4 py-2.5 text-[13px] font-semibold">{t("Role mapping")}</div>
-            <div className="grid gap-4 p-4 md:grid-cols-2">
-              <Field label={t("Admin groups")} hint={t("Members of these groups become admins; everyone else gets the default role. Synced on every sign-in. Empty disables mapping.")}>
-                <Input value={f.admin_groups ?? ""} onChange={(e) => setF({ ...f, admin_groups: e.target.value })} placeholder="platform-admins, 5f1c…-group-object-id" />
-              </Field>
-              <Field label={t("Groups claim")} hint={t("Name of the claim that lists the user's groups.")}>
-                <Input value={f.groups_claim ?? ""} onChange={(e) => setF({ ...f, groups_claim: e.target.value })} placeholder="groups" className="font-mono text-xs" />
-              </Field>
-              <Field label={t("Scopes")} className="md:col-span-2">
-                <Input value={f.scopes ?? ""} onChange={(e) => setF({ ...f, scopes: e.target.value })} className="font-mono text-xs" />
-              </Field>
-            </div>
-          </div>
+          <Section title={t("Role mapping")}>
+            <Field label={t("Admin groups")} hint={t("Members of these groups become admins; everyone else gets the default role. Synced on every sign-in. Empty disables mapping.")}>
+              <Input value={f.admin_groups ?? ""} onChange={(e) => setF({ ...f, admin_groups: e.target.value })} placeholder="platform-admins, 5f1c…-group-object-id" />
+            </Field>
+            <Field label={t("Groups claim")} hint={t("Name of the claim that lists the user's groups.")}>
+              <Input value={f.groups_claim ?? ""} onChange={(e) => setF({ ...f, groups_claim: e.target.value })} placeholder="groups" className="font-mono text-xs" />
+            </Field>
+            <Field label={t("Scopes")} className="sm:col-span-2">
+              <Input value={f.scopes ?? ""} onChange={(e) => setF({ ...f, scopes: e.target.value })} className="font-mono text-xs" />
+            </Field>
+          </Section>
         </div>
       )}
     </Modal>
@@ -236,6 +247,7 @@ function ProvidersCard() {
   const { providers, presets, redirect_base } = q.data!;
   return (
     <Card
+      className="@container"
       title={t("Single sign-on")}
       description={t("Let your team sign in with your company identity provider over OpenID Connect.")}
       actions={
@@ -247,7 +259,7 @@ function ProvidersCard() {
       }
     >
       {providers.length === 0 ? (
-        <div className="p-5">
+        <div className="p-4 sm:p-5">
           <Empty
             compact
             icon={<ShieldCheck />}
@@ -261,69 +273,55 @@ function ProvidersCard() {
           />
         </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th>{t("Provider")}</th>
-              <th>{t("Provisioning")}</th>
-              <th>{t("Users")}</th>
-              <th>{t("Status")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {providers.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  <div className="flex items-center gap-3">
-                    <ProviderMark kind={p.kind} name={p.name} />
-                    <div className="min-w-0">
-                      <div className="font-medium">{p.name}</div>
-                      <a href={p.issuer} target="_blank" rel="noreferrer" className="flex items-center gap-1 truncate font-mono text-2xs text-muted hover:text-fg">
-                        {p.issuer} <ExternalLink className="size-3" />
-                      </a>
-                    </div>
-                  </div>
-                </td>
-                <td className="text-xs text-muted">
-                  {p.auto_register ? t("Automatic · {role}", { role: p.default_role === "admin" ? t("admin") : t("member") }) : t("Invited users only")}
-                  {p.admin_groups && <div>{t("Admin groups mapped")}</div>}
-                  {p.allowed_domains && <div className="truncate">{p.allowed_domains}</div>}
-                </td>
-                <td>
-                  <span className="inline-flex items-center gap-1 text-xs text-muted">
-                    <Users className="size-3.5" /> {p.users}
+        <ul className="divide-y divide-border">
+          {providers.map((p) => (
+            <li key={p.id} className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 @2xl:flex-row @2xl:items-center @2xl:gap-5">
+              <div className={`flex min-w-0 flex-1 items-center gap-3 @2xl:min-w-[45%] ${p.enabled ? "" : "opacity-60"}`}>
+                <ProviderMark kind={p.kind} name={p.name} className="size-9 text-xs" />
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-medium">{p.name}</div>
+                  <a href={p.issuer} target="_blank" rel="noreferrer" className="flex min-w-0 items-center gap-1 font-mono text-2xs text-subtle hover:text-accent">
+                    <span className="truncate">{p.issuer}</span> <ExternalLink className="size-3 shrink-0" />
+                  </a>
+                </div>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <Badge tone={p.auto_register ? "info" : "neutral"}>{p.auto_register ? t("Automatic · {role}", { role: p.default_role === "admin" ? t("admin") : t("member") }) : t("Invited users only")}</Badge>
+                  {p.admin_groups && <Badge>{t("Admin groups mapped")}</Badge>}
+                  <Badge>
+                    <Users /> <span className="tabular">{p.users}</span>
+                  </Badge>
+                  {p.allowed_domains && <span className="w-full truncate text-xs text-subtle @2xl:max-w-56">{p.allowed_domains}</span>}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="mr-2 flex">
+                    <Switch checked={p.enabled} onChange={() => toggle.mutate(p)} />
                   </span>
-                </td>
-                <td>
-                  <Switch checked={p.enabled} onChange={() => toggle.mutate(p)} />
-                </td>
-                <td className="text-right">
-                  <div className="flex justify-end gap-1">
-                    <Button size="icon-sm" variant="ghost" onClick={() => setEdit({ ...p, client_secret: "" })} title={t("Edit")}>
-                      <Pencil />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      title={t("Remove")}
-                      onClick={async () =>
-                        (await confirm({
-                          title: t("Remove {name}?", { name: p.name }),
-                          description: t("Users who only sign in through this provider will no longer be able to sign in. Their accounts are kept."),
-                          danger: true,
-                          confirmText: t("Remove"),
-                        })) && del.mutate(p.id)
-                      }
-                    >
-                      <Trash2 className="text-danger" />
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                  <Button size="icon-sm" variant="ghost" onClick={() => setEdit({ ...p, client_secret: "" })} title={t("Edit")} aria-label={t("Edit")}>
+                    <Pencil />
+                  </Button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    title={t("Remove")}
+                    aria-label={t("Remove")}
+                    onClick={async () =>
+                      (await confirm({
+                        title: t("Remove {name}?", { name: p.name }),
+                        description: t("Users who only sign in through this provider will no longer be able to sign in. Their accounts are kept."),
+                        danger: true,
+                        confirmText: t("Remove"),
+                      })) && del.mutate(p.id)
+                    }
+                  >
+                    <Trash2 className="text-danger" />
+                  </Button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       <ProviderModal initial={edit} presets={presets} redirectBase={redirect_base} onClose={() => setEdit(null)} />
     </Card>
@@ -332,7 +330,7 @@ function ProvidersCard() {
 
 export function AuthenticationSettings() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <PolicyCard />
       <ProvidersCard />
       <LDAPCard />

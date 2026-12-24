@@ -75,7 +75,7 @@ export function McpCard() {
         <div>
           <div className="relative overflow-hidden rounded-lg border border-border bg-surface-2/60">
             <pre className="scroll-subtle overflow-x-auto p-3.5 pr-11 font-mono text-xs leading-relaxed">{c.snippet}</pre>
-            <CopyButton value={c.snippet} className="absolute right-1.5 top-1.5 bg-surface-2" />
+            <CopyButton value={c.snippet} className="absolute right-0 top-0 bg-surface-2 shadow-[-8px_0_8px_var(--surface-2)]" />
           </div>
           <p className="mt-2 text-xs leading-relaxed text-subtle">{c.hint}</p>
         </div>

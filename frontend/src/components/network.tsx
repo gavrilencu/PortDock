@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, Plug, RefreshCw, RotateCw, Save, XCircle } from "lucide-react";
+import { CheckCircle2, Plug, RefreshCw, RotateCw, Save, Server as ServerIcon, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { Server, Settings } from "../lib/types";
@@ -53,15 +53,15 @@ export function NetworkSettings() {
   const on = (k: Key) => f[k] === "true";
   const toggle = (k: Key) => (v: boolean) => set({ [k]: v ? "true" : "" } as Partial<Form>);
   const saveBtn = (
-    <Button size="sm" variant="primary" icon={<Save className="size-3.5" />} loading={save.isPending} onClick={() => save.mutate(f)}>
+    <Button size="sm" variant="primary" icon={<Save />} loading={save.isPending} onClick={() => save.mutate(f)}>
       {t("Save")}
     </Button>
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <Card title={t("Corporate proxy")} description={t("For networks where the internet is only reachable through an HTTP proxy.")} actions={saveBtn}>
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label={t("HTTP proxy")} hint={t("e.g. http://proxy.corp.local:3128")}>
             <Input value={f.proxy_http} onChange={(e) => set({ proxy_http: e.target.value })} placeholder="http://proxy.corp.local:3128" />
           </Field>
@@ -80,34 +80,36 @@ export function NetworkSettings() {
               <span>
                 {t("Comma separated: host names, domains (.corp.local), IP addresses and ranges (10.0.0.0/8).")}{" "}
                 {!f.proxy_no && (
-                  <button className="font-medium text-fg underline" onClick={() => set({ proxy_no: defaultNoProxy })}>
+                  <button type="button" className="font-medium text-accent hover:underline" onClick={() => set({ proxy_no: defaultNoProxy })}>
                     {t("Use the usual private networks")}
                   </button>
                 )}
               </span>
             }
-            className="md:col-span-2"
+            className="sm:col-span-2"
           >
             <Textarea rows={2} value={f.proxy_no} onChange={(e) => set({ proxy_no: e.target.value })} className="font-mono text-xs" placeholder={defaultNoProxy} />
           </Field>
-          <div className="space-y-3 md:col-span-2">
-            <div className="text-[13px] font-medium">{t("Use the proxy for")}</div>
+          <div className="sm:col-span-2">
+            <div className="mb-2 text-[13px] font-semibold">{t("Use the proxy for")}</div>
+            <div className="divide-y divide-border rounded-xl border border-border [&>label]:px-3.5 [&>label]:py-3">
             <Switch checked={on("proxy_portdock")} onChange={toggle("proxy_portdock")} label={t("PortDock itself")} description={t("GitHub and Azure DevOps, update checks, notifications, the AI assistant and uptime checks.")} />
             <Switch checked={on("proxy_builds")} onChange={toggle("proxy_builds")} label={t("Builds")} description={t("Git clone, docker build (RUN steps), Nixpacks, Docker Compose builds and the vulnerability database. Not stored in the images.")} />
             <Switch checked={on("proxy_containers")} onChange={toggle("proxy_containers")} label={t("Containers")} description={t("HTTP_PROXY, HTTPS_PROXY and NO_PROXY in every application and service; each application can opt out in its configuration.")} />
+            </div>
           </div>
-          <div className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface-2/40 p-3 md:col-span-2">
-            <Field label={t("Test a connection through these settings")} className="min-w-64 flex-1">
-              <Input value={testURL} onChange={(e) => setTestURL(e.target.value)} />
+          <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface-2/50 p-3.5 sm:col-span-2 sm:flex-row sm:flex-wrap sm:items-end">
+            <Field label={t("Test a connection through these settings")} className="min-w-0 flex-1 sm:min-w-64">
+              <Input value={testURL} onChange={(e) => setTestURL(e.target.value)} className="font-mono text-xs" />
             </Field>
-            <Button icon={<Plug className="size-4" />} loading={test.isPending} onClick={() => test.mutate()}>
+            <Button icon={<Plug />} className="justify-center" loading={test.isPending} onClick={() => test.mutate()}>
               {t("Test")}
             </Button>
             {test.data && (
-              <div className="w-full text-xs">
+              <div className="w-full break-words text-xs leading-relaxed">
                 {test.data.ok ? (
-                  <span className="inline-flex items-center gap-1.5 text-success">
-                    <CheckCircle2 className="size-3.5" /> {t("Reached in {ms} ms (HTTP {status}) via {via}", { ms: test.data.ms, status: test.data.status ?? "", via: test.data.via === "direct" ? t("a direct connection") : test.data.via })}
+                  <span className="inline-flex items-start gap-1.5 text-success">
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" /> {t("Reached in {ms} ms (HTTP {status}) via {via}", { ms: test.data.ms, status: test.data.status ?? "", via: test.data.via === "direct" ? t("a direct connection") : test.data.via })}
                   </span>
                 ) : (
                   <span className="inline-flex items-start gap-1.5 text-danger">
@@ -127,14 +129,14 @@ export function NetworkSettings() {
         description={t("A pull-through registry (Nexus, Artifactory, Harbor) used by the Docker daemon of each server for images of Docker Hub, including the FROM of builds.")}
         actions={saveBtn}
       >
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label={t("Mirror URL")} hint={t("e.g. https://nexus.corp.local:8443 (a Docker proxy repository of Docker Hub)")}>
             <Input value={f.registry_mirror} onChange={(e) => set({ registry_mirror: e.target.value })} placeholder="https://nexus.corp.local:8443" />
           </Field>
-          <div className="flex items-end pb-1">
+          <div className="flex items-center rounded-lg border border-border bg-surface-2/50 px-3.5 py-3 sm:mt-[26px] sm:self-start">
             <Switch checked={on("registry_insecure")} onChange={toggle("registry_insecure")} label={t("Plain HTTP or self-signed certificate")} description={t("Adds the mirror to insecure-registries.")} />
           </div>
-          <p className="text-xs text-subtle md:col-span-2">
+          <p className="text-xs leading-relaxed text-subtle sm:col-span-2">
             {tx("Private images of the mirror (hosted repositories) are added in {registries} like any registry.", {
               registries: <span className="font-medium text-fg">{t("Container registries")}</span>,
             })}
@@ -144,7 +146,7 @@ export function NetworkSettings() {
       </Card>
 
       <Card title={t("Package mirrors for builds")} description={t("Build variables that point package managers at your mirrors (Nexus proxy repositories).")} actions={saveBtn}>
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label={t("npm registry")} hint="NPM_CONFIG_REGISTRY, YARN_NPM_REGISTRY_SERVER, BUN_CONFIG_REGISTRY">
             <Input value={f.npm_registry} onChange={(e) => set({ npm_registry: e.target.value })} placeholder="https://nexus.corp.local/repository/npm-proxy/" />
           </Field>
@@ -157,19 +159,19 @@ export function NetworkSettings() {
           <Field label={t("Trivy database mirror")} hint={t("OCI repository with a copy of ghcr.io/aquasecurity/trivy-db, for servers without internet.")}>
             <Input value={f.trivy_db_repository} onChange={(e) => set({ trivy_db_repository: e.target.value })} placeholder="nexus.corp.local:8443/aquasecurity/trivy-db:2" />
           </Field>
-          <Field label={t("Other build variables")} hint={t("KEY=value per line, e.g. for Maven, NuGet or Composer mirrors.")} className="md:col-span-2">
+          <Field label={t("Other build variables")} hint={t("KEY=value per line, e.g. for Maven, NuGet or Composer mirrors.")} className="sm:col-span-2">
             <Textarea rows={3} value={f.build_env} onChange={(e) => set({ build_env: e.target.value })} className="font-mono text-xs" placeholder={"MAVEN_OPTS=-Dmaven.repo.remote=https://nexus.corp.local/repository/maven-public\nCOMPOSER_MIRROR_PATH_REPOS=1"} />
           </Field>
-          <p className="text-xs text-subtle md:col-span-2">
+          <p className="text-xs leading-relaxed text-subtle sm:col-span-2">
             {tx("The Node.js, Bun, Python and Go build packs use them automatically. In your own Dockerfile, declare them with {arg} before the step that installs packages.", {
-              arg: <code className="font-mono text-fg">ARG NPM_CONFIG_REGISTRY</code>,
+              arg: <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-fg">ARG NPM_CONFIG_REGISTRY</code>,
             })}
           </p>
         </div>
       </Card>
 
       <Card title={t("Security scanners")} description={t("The images of the scanners (to pull them from your own registry) and the rules of the static analysis.")} actions={saveBtn}>
-        <div className="grid gap-4 p-5 md:grid-cols-2">
+        <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
           <Field label={t("Trivy image")} hint={t("Vulnerabilities of images.")}>
             <Input value={f.trivy_image} onChange={(e) => set({ trivy_image: e.target.value })} placeholder="aquasec/trivy:0.58.2" />
           </Field>
@@ -207,16 +209,16 @@ function DaemonTable() {
   if (servers.isLoading) return <Loading rows={2} />;
   return (
     <div className="border-t border-border">
-      <div className="px-5 pt-4 text-[13px] font-medium">{t("Docker daemon of each server")}</div>
-      <p className="px-5 pb-2 text-xs text-subtle">
+      <div className="px-4 pt-4 text-[13px] font-semibold sm:px-5">{t("Docker daemon of each server")}</div>
+      <p className="px-4 pb-3 pt-1 text-xs leading-relaxed text-subtle sm:px-5">
         {t("Save first, then apply to each server. Applying reloads the mirror without stopping containers; the daemon's proxy needs a restart of Docker (containers come back by themselves).")}
       </p>
       <Table>
         <thead>
           <tr>
             <th>{t("Server")}</th>
-            <th>{t("Mirror")}</th>
-            <th>{t("Daemon proxy")}</th>
+            <th className="hidden md:table-cell">{t("Mirror")}</th>
+            <th className="hidden md:table-cell">{t("Daemon proxy")}</th>
             <th className="!text-right">{t("Actions")}</th>
           </tr>
         </thead>
@@ -244,40 +246,58 @@ function DaemonRow({ srv }: { srv: Server }) {
     onError: (e) => toast.error(e.message),
   });
   const d = st.data;
+  const mirror = st.isLoading ? (
+    "…"
+  ) : st.error ? (
+    <span className="break-words text-danger">{st.error.message}</span>
+  ) : d ? (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {d.mirrors.length ? <code className="min-w-0 break-all font-mono">{d.mirrors[0]}</code> : <span className="text-faint">{t("none")}</span>}
+      {d.want_mirror || d.mirrors.length ? d.mirror_ok ? <Badge tone="success">{t("up to date")}</Badge> : <Badge tone="warning">{t("not applied")}</Badge> : null}
+    </div>
+  ) : null;
+  const proxy = d && (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {d.https_proxy || d.http_proxy ? <code className="min-w-0 break-all font-mono">{d.https_proxy || d.http_proxy}</code> : <span className="text-faint">{t("none")}</span>}
+      {d.want_proxy && (d.proxy_ok ? <Badge tone="success">{t("up to date")}</Badge> : <Badge tone="warning">{d.systemd ? t("restart Docker") : t("no systemd")}</Badge>)}
+    </div>
+  );
   return (
     <tr>
-      <td className="whitespace-nowrap">
-        <div className="flex items-center gap-2 text-[13px] font-medium">
+      {/* On phones the mirror and the proxy of the daemon are listed under the name of the server. */}
+      <td className="max-md:w-full max-md:max-w-0 md:whitespace-nowrap">
+        <div className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
           <StatusDot status={srv.status === "reachable" ? "running" : "failed"} />
-          {srv.name}
+          <ServerIcon className="size-4 shrink-0 text-faint max-md:hidden" />
+          <span className="min-w-0 truncate">{srv.name}</span>
         </div>
-      </td>
-      <td className="text-xs">
-        {st.isLoading ? "…" : st.error ? <span className="text-danger">{st.error.message}</span> : d ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {d.mirrors.length ? <code className="font-mono">{d.mirrors[0]}</code> : <span className="text-faint">{t("none")}</span>}
-            {d.want_mirror || d.mirrors.length ? d.mirror_ok ? <Badge tone="success">{t("up to date")}</Badge> : <Badge tone="warning">{t("not applied")}</Badge> : null}
+        <dl className="mt-1.5 space-y-1 pl-4 text-xs md:hidden">
+          <div>
+            <dt className="text-2xs font-semibold uppercase tracking-wider text-faint">{t("Mirror")}</dt>
+            <dd>{mirror}</dd>
           </div>
-        ) : null}
+          {proxy && (
+            <div>
+              <dt className="text-2xs font-semibold uppercase tracking-wider text-faint">{t("Daemon proxy")}</dt>
+              <dd>{proxy}</dd>
+            </div>
+          )}
+        </dl>
       </td>
-      <td className="text-xs">
-        {d && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {d.https_proxy || d.http_proxy ? <code className="font-mono">{d.https_proxy || d.http_proxy}</code> : <span className="text-faint">{t("none")}</span>}
-            {d.want_proxy && (d.proxy_ok ? <Badge tone="success">{t("up to date")}</Badge> : <Badge tone="warning">{d.systemd ? t("restart Docker") : t("no systemd")}</Badge>)}
-          </div>
-        )}
-      </td>
+      <td className="hidden text-xs md:table-cell">{mirror}</td>
+      <td className="hidden text-xs md:table-cell">{proxy}</td>
       <td>
-        <div className="flex justify-end gap-1">
-          <Button size="sm" variant="ghost" icon={<RefreshCw className="size-3.5" />} loading={apply.isPending && apply.variables === "reload"} disabled={!d} onClick={() => apply.mutate("reload")}>
-            {t("Apply")}
+        <div className="flex justify-end gap-0.5">
+          <Button size="sm" variant="ghost" icon={<RefreshCw />} title={t("Apply")} className="max-sm:w-8 max-sm:justify-center max-sm:px-0" loading={apply.isPending && apply.variables === "reload"} disabled={!d} onClick={() => apply.mutate("reload")}>
+            <span className="max-sm:hidden">{t("Apply")}</span>
           </Button>
           {d?.systemd && (
             <Button
               size="sm"
               variant="ghost"
-              icon={<RotateCw className="size-3.5" />}
+              icon={<RotateCw />}
+              title={t("Restart Docker")}
+              className="max-sm:w-8 max-sm:justify-center max-sm:px-0"
               loading={apply.isPending && apply.variables === "restart"}
               onClick={async () => {
                 if (
@@ -291,7 +311,7 @@ function DaemonRow({ srv }: { srv: Server }) {
                   apply.mutate("restart");
               }}
             >
-              {t("Restart Docker")}
+              <span className="max-sm:hidden">{t("Restart Docker")}</span>
             </Button>
           )}
         </div>

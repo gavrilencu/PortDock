@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, KeyRound, Plus, Power, Trash2 } from "lucide-react";
+import { Bot, Check, CircleCheck, KeyRound, Plus, Power, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { APIToken, Project, ServiceAccount, TokenScope } from "../lib/types";
-import { timeAgo } from "../lib/utils";
+import { cn, timeAgo } from "../lib/utils";
 import { t, tk } from "../lib/i18n";
-import { Badge, Button, Card, CopyField, Empty, Field, Input, Loading, Modal, Select, Table, useConfirm } from "./ui";
+import { Badge, Button, Card, CopyField, Empty, Field, IconTile, Input, Loading, Modal, Select, useConfirm } from "./ui";
 
 export const scopeInfo: Record<TokenScope, { label: string; hint: string; tone: "neutral" | "info" | "warning" | "danger" }> = {
   read: { label: tk("Read"), hint: tk("View resources, logs and deployments."), tone: "neutral" },
@@ -44,7 +44,7 @@ export function CreateToken({ path, onCreated }: { path: string; onCreated: () =
   return (
     <div className="space-y-4">
       <form
-        className="grid gap-4 md:grid-cols-2"
+        className="grid gap-4 sm:grid-cols-2"
         onSubmit={(e) => {
           e.preventDefault();
           if (valid) create.mutate();
@@ -62,16 +62,35 @@ export function CreateToken({ path, onCreated }: { path: string; onCreated: () =
             ))}
           </Select>
         </Field>
-        <Field label={t("Scope")} hint={t(scopeInfo[f.scope].hint)} className="md:col-span-2">
-          <Select value={f.scope} onChange={(e) => setF({ ...f, scope: e.target.value as TokenScope })}>
-            {(Object.keys(scopeInfo) as TokenScope[]).map((s) => (
-              <option key={s} value={s}>
-                {t(scopeInfo[s].label)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label={t("Projects")} className="md:col-span-2" hint={allProjects ? t("Every project the account can access, now and later.") : t("Other projects stay invisible to this token.")}>
+        {/* The four scopes side by side, each with what it allows: easier to choose than from a list. */}
+        <div className="sm:col-span-2">
+          <div className="mb-1.5 text-[13px] font-medium">{t("Scope")}</div>
+          <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+            {(Object.keys(scopeInfo) as TokenScope[]).map((s) => {
+              const on = f.scope === s;
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setF({ ...f, scope: s })}
+                  className={cn(
+                    "flex items-start gap-3 rounded-lg border p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]",
+                    on ? "border-accent bg-accent-soft" : "border-border bg-surface hover:border-border-strong hover:bg-surface-2/60",
+                  )}
+                >
+                  <span className={cn("mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border", on ? "border-accent bg-accent text-accent-fg" : "border-border-strong")}>{on && <Check className="size-3" />}</span>
+                  <span className="min-w-0">
+                    <span className={cn("block text-[13px] font-semibold leading-5", on && "text-accent")}>{t(scopeInfo[s].label)}</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-subtle">{t(scopeInfo[s].hint)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <Field label={t("Projects")} className="sm:col-span-2" hint={allProjects ? t("Every project the account can access, now and later.") : t("Other projects stay invisible to this token.")}>
           <div className="space-y-2">
             <Select value={allProjects ? "all" : "some"} onChange={(e) => setAllProjects(e.target.value === "all")}>
               <option value="all">{t("All projects")}</option>
@@ -79,25 +98,37 @@ export function CreateToken({ path, onCreated }: { path: string; onCreated: () =
             </Select>
             {!allProjects && (
               <div className="flex flex-wrap gap-2">
-                {(projects.data ?? []).map((p) => (
-                  <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 py-1.5 text-[13px] hover:bg-surface-2">
-                    <input type="checkbox" checked={f.project_ids.includes(p.id)} onChange={() => toggle(p.id)} />
-                    {p.name}
-                  </label>
-                ))}
+                {(projects.data ?? []).map((p) => {
+                  const on = f.project_ids.includes(p.id);
+                  return (
+                    <label
+                      key={p.id}
+                      className={cn(
+                        "flex min-h-9 max-w-full cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-[13px] font-medium transition-colors",
+                        on ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-muted hover:border-border-strong hover:bg-surface-2/60",
+                      )}
+                    >
+                      <input type="checkbox" className="size-3.5 shrink-0 accent-[var(--accent)]" checked={on} onChange={() => toggle(p.id)} />
+                      <span className="truncate">{p.name}</span>
+                    </label>
+                  );
+                })}
               </div>
             )}
           </div>
         </Field>
-        <div className="flex justify-end md:col-span-2">
-          <Button type="submit" variant="primary" icon={<Plus className="size-4" />} loading={create.isPending} disabled={!valid}>
+        <div className="flex sm:col-span-2 sm:justify-end">
+          <Button type="submit" variant="primary" icon={<Plus />} loading={create.isPending} disabled={!valid} className="w-full justify-center sm:w-auto">
             {t("Create token")}
           </Button>
         </div>
       </form>
       {created && (
-        <div className="rounded-lg border border-success/30 bg-success/5 p-4">
-          <p className="mb-2 text-sm font-medium text-success">{t("Copy your token now — it won't be shown again.")}</p>
+        <div className="rounded-xl border border-success/25 bg-success-soft px-4 py-3">
+          <p className="mb-2.5 flex items-start gap-2 text-[13px] font-medium text-success">
+            <CircleCheck className="mt-0.5 size-4 shrink-0" />
+            {t("Copy your token now — it won't be shown again.")}
+          </p>
           <CopyField value={created} />
         </div>
       )}
@@ -105,38 +136,57 @@ export function CreateToken({ path, onCreated }: { path: string; onCreated: () =
   );
 }
 
+// The columns of the token list when its container is wide enough; narrower, each token is a stacked row.
+const tokenCols = "@xl:grid @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_6.5rem_6.5rem_2rem] @xl:items-center @xl:gap-4";
+
 /** Table of tokens with their limits. */
 export function TokenTable({ tokens, onRevoke }: { tokens: APIToken[]; onRevoke: (tok: APIToken) => void }) {
   const confirm = useConfirm();
   const projects = useQuery({ queryKey: ["projects"], queryFn: () => api.get<Project[]>("/projects") });
   const projectName = (id: string) => (projects.data ?? []).find((p) => String(p.id) === id)?.name ?? `#${id}`;
-  if (tokens.length === 0) return <p className="p-5 text-sm text-muted">{t("No tokens.")}</p>;
+  if (tokens.length === 0)
+    return (
+      <div className="p-4 sm:p-5">
+        <Empty compact icon={<KeyRound />} title={t("No tokens.")} />
+      </div>
+    );
   return (
-    <Table>
-      <thead>
-        <tr>
-          <th>{t("Name")}</th>
-          <th>{t("Scope")}</th>
-          <th>{t("Projects")}</th>
-          <th>{t("Expires")}</th>
-          <th>{t("Last used")}</th>
-          <th />
-        </tr>
-      </thead>
-      <tbody>
+    <div className="@container">
+      <div className={cn("hidden h-10 border-b border-border bg-surface-2/70 px-5 text-2xs font-semibold uppercase tracking-wider text-subtle", tokenCols)}>
+        <span>{t("Name")}</span>
+        <span>{t("Projects")}</span>
+        <span>{t("Expires")}</span>
+        <span>{t("Last used")}</span>
+        <span />
+      </div>
+      <ul className="divide-y divide-border">
         {tokens.map((tok) => {
           const scope = scopeInfo[tok.scope] ?? scopeInfo.full;
           const expired = !!tok.expires_at && new Date(tok.expires_at) <= new Date();
+          const projectList = tok.project_ids ? tok.project_ids.split(",").map(projectName).join(", ") : t("All");
+          const expires = expired ? <Badge tone="danger">{t("Expired")}</Badge> : tok.expires_at ? new Date(tok.expires_at).toLocaleDateString() : t("Never");
+          const used = tok.last_used_at ? timeAgo(tok.last_used_at) : "—";
           return (
-            <tr key={tok.id} className={expired ? "opacity-60" : undefined}>
-              <td className="font-medium">{tok.name}</td>
-              <td>
+            <li key={tok.id} className={cn("relative px-4 py-3 pr-14 transition-colors hover:bg-surface-2/60 sm:px-5 @xl:pr-5", tokenCols, expired && "opacity-60")}>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="min-w-0 truncate text-[13px] font-medium">{tok.name}</span>
                 <Badge tone={scope.tone}>{t(scope.label)}</Badge>
-              </td>
-              <td className="text-xs text-muted">{tok.project_ids ? tok.project_ids.split(",").map(projectName).join(", ") : t("All")}</td>
-              <td className="text-xs">{expired ? <Badge tone="danger">{t("Expired")}</Badge> : tok.expires_at ? <span className="text-muted">{new Date(tok.expires_at).toLocaleDateString()}</span> : <span className="text-muted">{t("Never")}</span>}</td>
-              <td className="text-xs text-muted">{tok.last_used_at ? timeAgo(tok.last_used_at) : "—"}</td>
-              <td className="text-right">
+              </div>
+              <div className="hidden truncate text-xs text-subtle @xl:block" title={projectList}>
+                {projectList}
+              </div>
+              <div className="tabular hidden text-xs text-subtle @xl:block">{expires}</div>
+              <div className="hidden text-xs text-subtle @xl:block">{used}</div>
+              {/* Phones: the same facts under the name. */}
+              <dl className="mt-1.5 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 text-xs @xl:hidden">
+                <dt className="text-faint">{t("Projects")}</dt>
+                <dd className="truncate text-subtle">{projectList}</dd>
+                <dt className="text-faint">{t("Expires")}</dt>
+                <dd className="tabular text-subtle">{expires}</dd>
+                <dt className="text-faint">{t("Last used")}</dt>
+                <dd className="text-subtle">{used}</dd>
+              </dl>
+              <div className="absolute right-3 top-2.5 @xl:static @xl:justify-self-end">
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -146,12 +196,12 @@ export function TokenTable({ tokens, onRevoke }: { tokens: APIToken[]; onRevoke:
                 >
                   <Trash2 className="text-danger" />
                 </Button>
-              </td>
-            </tr>
+              </div>
+            </li>
           );
         })}
-      </tbody>
-    </Table>
+      </ul>
+    </div>
   );
 }
 
@@ -192,68 +242,59 @@ export function ServiceAccountsCard() {
   const current = accounts.find((a) => a.id === managing);
   return (
     <Card
+      className="@container"
       title={t("Service accounts")}
       description={t("Accounts for CI pipelines and scripts. They cannot sign in; they act only through the API tokens you create for them, and their actions appear under their name in the audit log.")}
       actions={
-        <Button size="sm" icon={<Plus className="size-3.5" />} onClick={() => setCreating({ name: "", role: "member" })}>
+        <Button size="sm" icon={<Plus />} onClick={() => setCreating({ name: "", role: "member" })}>
           {t("Add service account")}
         </Button>
       }
     >
       {accounts.length === 0 ? (
-        <div className="p-4">
+        <div className="p-4 sm:p-5">
           <Empty compact icon={<Bot />} title={t("No service accounts")} description={t("Create one per pipeline (e.g. github-actions) instead of using a person's token.")} />
         </div>
       ) : (
-        <Table>
-          <thead>
-            <tr>
-              <th>{t("Name")}</th>
-              <th>{t("Role")}</th>
-              <th>{t("Tokens")}</th>
-              <th className="!text-right">{t("Actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {accounts.map((sa) => (
-              <tr key={sa.id} className={sa.disabled ? "opacity-60" : undefined}>
-                <td>
-                  <span className="flex items-center gap-2 font-medium">
-                    <Bot className="size-4 text-faint" />
-                    {sa.name}
+        <ul className="divide-y divide-border">
+          {accounts.map((sa) => (
+            <li key={sa.id} className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 @xl:flex-row @xl:items-center">
+              <div className={cn("flex min-w-0 flex-1 items-center gap-3", sa.disabled && "opacity-60")}>
+                <IconTile size="sm" tone={sa.disabled ? "neutral" : "accent"}>
+                  <Bot />
+                </IconTile>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 truncate text-[13px] font-medium">{sa.name}</span>
                     {sa.disabled && <Badge>{t("Disabled")}</Badge>}
-                  </span>
-                </td>
-                <td>
-                  <Select className="w-32" value={sa.role} onChange={(e) => update.mutate({ id: sa.id, body: { role: e.target.value } })}>
-                    <option value="member">{t("Member")}</option>
-                    <option value="admin">{t("Admin")}</option>
-                  </Select>
-                </td>
-                <td className="text-muted">{t("{n} token|{n} tokens", { n: sa.tokens.length })}</td>
-                <td>
-                  <div className="flex justify-end gap-0.5">
-                    <Button size="sm" icon={<KeyRound className="size-3.5" />} onClick={() => setManaging(sa.id)}>
-                      {t("Tokens")}
-                    </Button>
-                    <Button size="icon-sm" variant="ghost" title={sa.disabled ? t("Enable") : t("Disable")} aria-label={sa.disabled ? t("Enable") : t("Disable")} onClick={() => update.mutate({ id: sa.id, body: { disabled: !sa.disabled } })}>
-                      <Power />
-                    </Button>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      title={t("Delete")}
-                      aria-label={t("Delete")}
-                      onClick={async () => (await confirm({ title: t("Delete {name}?", { name: sa.name }), description: t("Its tokens stop working immediately."), danger: true, confirmText: t("Delete"), typeToConfirm: sa.name })) && del.mutate(sa.id)}
-                    >
-                      <Trash2 className="text-danger" />
-                    </Button>
                   </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </Table>
+                  <div className="text-xs text-subtle">{t("{n} token|{n} tokens", { n: sa.tokens.length })}</div>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Select className="min-w-0 flex-1 @xl:w-32 @xl:flex-none" value={sa.role} onChange={(e) => update.mutate({ id: sa.id, body: { role: e.target.value } })}>
+                  <option value="member">{t("Member")}</option>
+                  <option value="admin">{t("Admin")}</option>
+                </Select>
+                <Button icon={<KeyRound />} onClick={() => setManaging(sa.id)}>
+                  {t("Tokens")}
+                </Button>
+                <Button size="icon" variant="ghost" title={sa.disabled ? t("Enable") : t("Disable")} aria-label={sa.disabled ? t("Enable") : t("Disable")} onClick={() => update.mutate({ id: sa.id, body: { disabled: !sa.disabled } })}>
+                  <Power />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  title={t("Delete")}
+                  aria-label={t("Delete")}
+                  onClick={async () => (await confirm({ title: t("Delete {name}?", { name: sa.name }), description: t("Its tokens stop working immediately."), danger: true, confirmText: t("Delete"), typeToConfirm: sa.name })) && del.mutate(sa.id)}
+                >
+                  <Trash2 className="text-danger" />
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
       )}
       <Modal
         open={!!creating}
@@ -266,7 +307,7 @@ export function ServiceAccountsCard() {
         }
       >
         {creating && (
-          <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("Name")}>
               <Input autoFocus value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} placeholder="github-actions" />
             </Field>
@@ -283,7 +324,7 @@ export function ServiceAccountsCard() {
         {current && (
           <div className="space-y-5">
             <CreateToken path={`/service-accounts/${current.id}/tokens`} onCreated={refresh} />
-            <div className="rounded-lg border border-border">
+            <div className="overflow-hidden rounded-xl border border-border">
               <TokenTable tokens={current.tokens} onRevoke={(tok) => revoke.mutate({ sa: current.id, tok: tok.id })} />
             </div>
           </div>
