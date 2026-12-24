@@ -279,6 +279,10 @@ type Application struct {
 	// LoadBalance sends the traffic of every server's replicas through the
 	// primary server's proxy, over the private network.
 	LoadBalance bool `db:"load_balance" json:"load_balance"`
+	// AutoscaleMax lets a Kubernetes cluster add pods, up to this number, while
+	// their average CPU use is above AutoscaleCPU percent (0: Replicas pods).
+	AutoscaleMax int `db:"autoscale_max" json:"autoscale_max"`
+	AutoscaleCPU int `db:"autoscale_cpu" json:"autoscale_cpu"`
 	// Canary deployments: CanaryPercent of the traffic goes to the new version
 	// for CanaryMinutes; it is rolled back when more than CanaryMaxErrors percent
 	// of its responses are server errors (0: deploy everything at once).

@@ -30,6 +30,9 @@ func (s *Server) updatePITR(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if s.onCluster(r.Context(), db.ServerID) {
+		return badRequest("point-in-time recovery is available for PostgreSQL on Docker servers: on Kubernetes, use scheduled backups")
+	}
 	in := struct {
 		Enabled   bool   `json:"enabled"`
 		Schedule  string `json:"schedule"`

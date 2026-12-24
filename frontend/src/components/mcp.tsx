@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Card, CopyButton, CopyField, SegmentedControl } from "./ui";
+import { Bot } from "lucide-react";
+import { Card, CopyButton, CopyField, IconTile, SegmentedControl } from "./ui";
 import { t } from "../lib/i18n";
 
 // Settings → API tokens: how to connect an AI agent to the MCP endpoint.
@@ -46,27 +47,39 @@ export function McpCard() {
   const c = configs[client];
   return (
     <Card
-      title={t("AI agents (MCP)")}
+      title={
+        <span className="flex items-center gap-2.5">
+          <IconTile size="sm">
+            <Bot />
+          </IconTile>
+          {t("AI agents (MCP)")}
+        </span>
+      }
       description={t("PortDock is a Model Context Protocol server: an AI agent can work with your applications through tools, with an API token. The token's scope and projects apply to every tool: a read token can only look, a deploy token can also deploy and roll back.")}
     >
-      <div className="space-y-4 p-5">
+      <div className="space-y-4 p-4 sm:p-5">
         <CopyField label={t("MCP endpoint (Streamable HTTP)")} value={url} />
-        <SegmentedControl
-          value={client}
-          onChange={setClient}
-          className="[&>button]:normal-case"
-          options={[
-            { value: "claude-code", label: "Claude Code" },
-            { value: "vscode", label: "VS Code" },
-            { value: "stdio", label: t("Other clients (stdio)") },
-          ]}
-        />
-        <div className="relative">
-          <pre className="overflow-x-auto rounded-lg border border-border bg-surface-2/60 p-3 pr-10 font-mono text-2xs leading-relaxed">{c.snippet}</pre>
-          <CopyButton value={c.snippet} className="absolute right-2 top-2" />
+        {/* The three choices do not fit a phone on one line: the control scrolls inside itself. */}
+        <div className="scroll-none -mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+          <SegmentedControl
+            value={client}
+            onChange={setClient}
+            className="max-w-none [&>button]:normal-case"
+            options={[
+              { value: "claude-code", label: "Claude Code" },
+              { value: "vscode", label: "VS Code" },
+              { value: "stdio", label: t("Other clients (stdio)") },
+            ]}
+          />
         </div>
-        <p className="text-xs text-muted">{c.hint}</p>
-        <p className="text-xs text-muted">
+        <div>
+          <div className="relative overflow-hidden rounded-lg border border-border bg-surface-2/60">
+            <pre className="scroll-subtle overflow-x-auto p-3.5 pr-11 font-mono text-xs leading-relaxed">{c.snippet}</pre>
+            <CopyButton value={c.snippet} className="absolute right-1.5 top-1.5 bg-surface-2" />
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-subtle">{c.hint}</p>
+        </div>
+        <p className="border-t border-border pt-4 text-xs leading-relaxed text-subtle">
           {t("Tools: list projects, applications, databases, servers and alerts; deploy (and wait), deployment status and log, application logs, roll back, restart, back up a database. Every action an agent takes is in the audit log.")}
         </p>
       </div>

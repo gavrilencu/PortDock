@@ -119,7 +119,7 @@ func TestEnsureHTTPSRedirect(t *testing.T) {
 	}
 
 	// The Ingress refers to it.
-	ing := Ingress("pd-web", nil, []Route{{Host: "shop.example.com", Service: "pd-web", Port: 80, TLS: true}}, IngressOptions{Issuer: "letsencrypt", Middlewares: ref})
+	ing := Ingress("pd-web", nil, []Route{{Host: "shop.example.com", Service: "pd-web", Port: 80, TLS: true}}, IngressOptions{Issuer: "letsencrypt", Middlewares: []string{ref}})
 	ann := ing["metadata"].(Object)["annotations"].(map[string]string)
 	if ann["traefik.ingress.kubernetes.io/router.middlewares"] != ref || ann["cert-manager.io/cluster-issuer"] != "letsencrypt" {
 		t.Fatalf("annotations: %v", ann)

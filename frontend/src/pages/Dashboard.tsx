@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bell, Box, Check, CircleCheck, FolderKanban, Rocket, Server as ServerIcon, Timer } from "lucide-react";
 import { api } from "../lib/api";
 import type { Dashboard, Deployment, NotificationChannel } from "../lib/types";
-import { Button, Card, Empty, ErrorBox, Loading, PageHeader, Stat, StatusBadge, Table } from "../components/ui";
+import { Button, Card, Empty, ErrorBox, IconTile, Loading, PageHeader, Stat, StatusBadge } from "../components/ui";
 import { DeploymentsTable } from "../components/shared";
 import { DeployActivityChart } from "../components/DeployActivityChart";
 import { useUser } from "../components/Layout";
@@ -50,31 +50,41 @@ export function DashboardPage() {
     { done: d.counts.applications > 0, title: t("Deploy an application"), text: t("Connect a Git repository or a Docker image and ship the first release."), to: "/projects" },
     { done: (channels.data?.length ?? 0) > 0, title: t("Set up notifications"), text: t("Get alerted in Slack, Discord, Telegram or email when deployments fail."), to: "/settings?tab=notifications" },
   ];
-  const onboarding = steps.filter((s) => s.done).length < steps.length && user.role !== "member";
+  const stepsDone = steps.filter((s) => s.done).length;
+  const onboarding = stepsDone < steps.length && user.role !== "member";
 
   return (
     <>
       <PageHeader title={t("Overview")} subtitle={t("Health, delivery and activity across your organization.")} />
 
       {onboarding && (
-        <Card className="mb-6" title={t("Get started with PortDock")} description={t("{done} of {n} steps completed", { done: steps.filter((s) => s.done).length, n: steps.length })}>
-          <div className="grid divide-y divide-border md:grid-cols-4 md:divide-x md:divide-y-0">
+        <Card
+          className="mb-4 sm:mb-6"
+          title={t("Get started with PortDock")}
+          description={t("{done} of {n} steps completed", { done: stepsDone, n: steps.length })}
+          actions={
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-3 sm:w-40" aria-hidden>
+              <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${(stepsDone / steps.length) * 100}%` }} />
+            </div>
+          }
+        >
+          <div className="grid divide-y divide-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
             {steps.map((s, i) => (
-              <Link key={s.title} to={s.to} className="group flex gap-3 p-4 transition-colors hover:bg-surface-2/50">
+              <Link key={s.title} to={s.to} className={cn("group flex gap-3 p-4 transition-colors hover:bg-surface-2/60 sm:p-5", i >= 2 && "sm:border-t sm:border-border xl:border-t-0", i % 2 === 1 && "sm:border-l sm:border-border xl:border-l-0")}>
                 <span
                   className={cn(
-                    "mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border text-2xs font-semibold",
-                    s.done ? "border-transparent bg-inverse text-inverse-fg" : "border-border-strong text-subtle",
+                    "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full text-2xs font-semibold",
+                    s.done ? "bg-success-soft text-success ring-1 ring-inset ring-success/25" : "bg-accent text-accent-fg",
                   )}
                 >
-                  {s.done ? <Check className="size-3" /> : i + 1}
+                  {s.done ? <Check className="size-3.5" /> : i + 1}
                 </span>
                 <div className="min-w-0">
-                  <div className={cn("flex items-center gap-1 text-[13px] font-medium", s.done && "text-subtle line-through decoration-faint")}>
+                  <div className={cn("flex items-center gap-1 text-[13px] font-semibold", s.done && "font-medium text-subtle")}>
                     {s.title}
-                    {!s.done && <ArrowRight className="size-3.5 text-faint opacity-0 transition-opacity group-hover:opacity-100" />}
+                    {!s.done && <ArrowRight className="size-3.5 text-accent transition-transform group-hover:translate-x-0.5" />}
                   </div>
-                  <p className="mt-0.5 text-xs leading-relaxed text-subtle">{s.text}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-subtle">{s.text}</p>
                 </div>
               </Link>
             ))}
@@ -82,7 +92,7 @@ export function DashboardPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat
           label={t("Applications")}
           icon={<Box />}
@@ -104,9 +114,9 @@ export function DashboardPage() {
         <Stat label={t("Median build time")} icon={<Timer />} value={fmtSeconds(stats.median)} sub={t("Successful deployments, 14 days")} />
       </div>
 
-      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+      <div className="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2" title={t("Deployment activity")} description={t("Completed deployments per day, last 14 days")}>
-          <div className="p-4 pt-3">{deps.isLoading ? <div className="skeleton h-[240px]" /> : <DeployActivityChart deployments={deps.data ?? []} />}</div>
+          <div className="p-4 pt-3 sm:px-5">{deps.isLoading ? <div className="skeleton h-[240px]" /> : <DeployActivityChart deployments={deps.data ?? []} />}</div>
         </Card>
         <Card
           title={t("Infrastructure")}
@@ -119,35 +129,27 @@ export function DashboardPage() {
             </Link>
           }
         >
-          <Table>
-            <tbody>
-              {(d.servers ?? []).map((s) => (
-                <tr key={s.id} className="!border-t-0 [&+tr]:!border-t">
-                  <td className="!pl-4">
-                    <Link to={`/servers/${s.id}`} className="flex items-center gap-3">
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-2 text-subtle">
-                        <ServerIcon className="size-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium">{s.name}</span>
-                        <span className="block truncate text-xs text-subtle">
-                          {s.docker_version ? `Docker ${s.docker_version}` : t("Docker unavailable")} · {timeAgo(s.last_check_at)}
-                        </span>
-                      </span>
-                    </Link>
-                  </td>
-                  <td className="text-right">
-                    <StatusBadge status={s.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <div className="divide-y divide-border">
+            {(d.servers ?? []).map((s) => (
+              <Link key={s.id} to={`/servers/${s.id}`} className="flex items-center gap-3 px-4 py-3 text-[13px] transition-colors hover:bg-surface-2/60 sm:px-5">
+                <IconTile size="sm" tone={s.status === "unreachable" ? "danger" : "neutral"}>
+                  <ServerIcon />
+                </IconTile>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{s.name}</span>
+                  <span className="block truncate text-xs text-subtle">
+                    {s.kind === "kubernetes" ? "Kubernetes" : s.docker_version ? `Docker ${s.docker_version}` : t("Docker unavailable")} · {timeAgo(s.last_check_at)}
+                  </span>
+                </span>
+                <StatusBadge status={s.status} className="shrink-0" />
+              </Link>
+            ))}
+          </div>
         </Card>
       </div>
 
       <Card
-        className="mt-6"
+        className="mt-4 sm:mt-6"
         title={t("Recent deployments")}
         actions={
           <Link to="/deployments">
@@ -179,10 +181,10 @@ export function DashboardPage() {
       </Card>
 
       {user.role !== "member" && channels.data && channels.data.length === 0 && !onboarding && (
-        <div className="mt-6 flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-[13px] text-muted">
-          <Bell className="size-4 text-faint" />
-          {t("No notification channels configured — failures will go unnoticed.")}
-          <Link to="/settings?tab=notifications" className="ml-auto font-medium text-fg hover:underline">
+        <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warning/25 bg-warning-soft px-4 py-3 text-[13px] text-fg sm:mt-6">
+          <Bell className="size-4 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1 basis-56">{t("No notification channels configured — failures will go unnoticed.")}</span>
+          <Link to="/settings?tab=notifications" className="font-semibold text-accent hover:underline">
             {t("Configure")}
           </Link>
         </div>

@@ -96,6 +96,9 @@ func (j *job) build(ctx context.Context, image string) error {
 }
 
 func (j *job) dockerBuild(ctx context.Context, image, dockerfile string) error {
+	if j.pod != nil {
+		return j.buildKitBuild(ctx, j.pod, image, dockerfile)
+	}
 	// HTTP_PROXY… are predefined build arguments: RUN steps see them without
 	// an ARG line, and they are left out of the image history.
 	cmd := fmt.Sprintf("DOCKER_BUILDKIT=1 docker build --progress=plain -t %s -f %s%s%s%s %s",
@@ -107,6 +110,9 @@ func (j *job) dockerBuild(ctx context.Context, image, dockerfile string) error {
 }
 
 func (j *job) nixpacksBuild(ctx context.Context, image string) error {
+	if j.pod != nil {
+		return errNixpacksInCluster
+	}
 	if _, err := j.output(ctx, "command -v nixpacks"); err != nil {
 		return errors.New("nixpacks is not installed on the server; run Server setup with \"Also install Nixpacks\" enabled")
 	}

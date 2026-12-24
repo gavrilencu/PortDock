@@ -99,8 +99,8 @@ To deploy to a cluster from a PortDock that runs on a server instead, connect it
 - Scheduled jobs (cron) per application, with run history, output, timeouts and failure alerts
 - Persistent storage, access protection (single sign-on, password, IP allow list, rate limit)
 - Configuration as code: `portdock.yaml` applied with the `pdctl` CLI, a Terraform provider and an OpenAPI 3.1 description of the API
-- Several servers per application, dedicated build servers, private registries
-- Kubernetes clusters as servers: an application becomes a Deployment with a rolling update, a Service, an Ingress and cert-manager certificates
+- Several servers per application, balanced through the primary server over an encrypted private network (WireGuard), dedicated build servers, private registries
+- Kubernetes clusters as servers: applications, Docker Compose stacks, pull request previews and databases, with rolling updates, autoscaling on CPU, access protection, cert-manager certificates and builds in the cluster (BuildKit)
 
 </td>
 <td width="50%" valign="top">
@@ -220,9 +220,21 @@ If you know Coolify, Dokploy or CapRover, PortDock will feel familiar — with v
 </details>
 
 <details>
+<summary><b>Private network and load balancing across servers</b></summary>
+
+**Settings → Network & proxy → Private network between servers** joins Docker servers with WireGuard: each server that joins runs a small agent container (`portdock-wg`) and gets an address of the subnet (default `10.88.0.0/24`, UDP port `51820`, which must be open between the servers). The page shows, per server, its private address and how many of the others it reaches.
+
+- **Load balancing.** An application on several servers (*Configuration → Servers & registry*) can **balance the traffic through the primary server**: one DNS record for the primary server, whose proxy spreads the requests over its own replicas and those of the other servers, reached on their private addresses. Traefik checks each replica on the health check path and stops sending requests to a server that fails it. It applies from the next deployment; servers outside the private network get no balanced traffic.
+- **Databases from other servers.** A database's **Private access** publishes it on the private address of its server, never on the internet; the applications of the other servers connect with the private URL shown there.
+
+Kubernetes clusters do not join: their nodes have a network of their own.
+
+</details>
+
+<details>
 <summary><b>Kubernetes clusters</b></summary>
 
-A Kubernetes cluster can be a server, next to Docker servers. PortDock works in **one namespace** of it, with `kubectl` and the credentials you give it, and installs nothing on the cluster. An application deployed there becomes a Deployment, a Service, an Ingress and a Secret.
+A Kubernetes cluster can be a server, next to Docker servers. PortDock works in **one namespace** of it, with `kubectl` and the credentials you give it, and installs nothing on the cluster. An application deployed there becomes a Deployment, a Service, an Ingress and a Secret; a Docker Compose application, one of each per service; a database, a StatefulSet with its volume.
 
 **Connect a cluster**
 
@@ -243,12 +255,15 @@ The kubeconfig is stored encrypted and never shown again. It must hold its crede
 | an ingress controller (ingress-nginx, Traefik…) | domains |
 | [cert-manager](https://cert-manager.io) and a `ClusterIssuer` | a certificate per HTTPS domain (without it, the ingress controller's own certificate is served) |
 | a default `StorageClass` | persistent storage |
-| metrics-server | CPU and memory of pods |
+| metrics-server | CPU and memory of pods, autoscaling |
 | a container registry both sides reach | applications built from Git |
+| privileged pods allowed in the namespace | builds in the cluster (BuildKit), when there is no Docker server to build on |
+| a LoadBalancer implementation (k3s has one) | public access to databases |
 
 **What a deployment does**
 
-- **Image.** A prebuilt image is pulled by the cluster. An application from Git is built as usual on a Docker server (its build server, or the one PortDock runs on) and pushed to its registry (*Configuration → Registry*), where the cluster pulls it with a pull secret PortDock creates. A cluster can have a **registry of its own** (*Registry of the cluster* in its server settings): applications built from Git that have no registry use it.
+- **Image.** A prebuilt image is pulled by the cluster. An application from Git is built on a Docker server (its build server, or the one PortDock runs on) or **in the cluster**, and pushed to its registry (*Configuration → Registry*), where the cluster pulls it with a pull secret PortDock creates. A cluster can have a **registry of its own** (*Registry of the cluster* in its server settings): applications built from Git that have no registry use it.
+- **Builds in the cluster.** *Build on → In the cluster (BuildKit)*, or *Automatic* when no Docker server runs where PortDock does (PortDock inside the cluster): a pod of the namespace clones the repository, builds the image with BuildKit (privileged, as on a Docker server) and pushes it, with a build cache in the registry (`<image>:buildcache`). The build packs (Dockerfile, Node.js, Bun, Python, Go, static, shell) and the Trivy and Semgrep scans run there too; Nixpacks needs a Docker server. The setting `buildkit_image` overrides `moby/buildkit:v0.23.2`.
 - **No downtime.** New pods must answer the health check (the health path over HTTP, or the port) before old ones stop. A version that does not start is rolled back, and one that cannot start at all (an image that cannot be pulled, a crash loop) fails within seconds, with the pod's events and logs in the deployment log.
 - **Variables** are a Secret of that deployment, so a version that is rolled back keeps the variables it started with.
 - **Domains** are an Ingress, with a port and a path prefix per domain. Changes apply at once, without a deployment. With Traefik as the ingress controller, HTTP requests to HTTPS domains are redirected to HTTPS (a middleware in the namespace; ingress-nginx does it by itself).
@@ -256,24 +271,29 @@ The kubeconfig is stored encrypted and never shown again. It must hold its crede
 - **Versions** stay in the registry; a prebuilt image is pinned to the digest the cluster pulled. Rolling back builds nothing.
 - **Persistent storage**: a PersistentVolumeClaim per volume, kept across deployments. An application with volumes stops its old pod before starting the new one (a volume cannot follow a pod to another node), so it has a short interruption.
 - **Replicas** are spread by the cluster over its nodes; CPU and memory limits become the pod's limits.
+- **Autoscaling on CPU** (*Resources & scaling*): a HorizontalPodAutoscaler keeps between *Replicas* and *Maximum pods* pods, adding pods while their average CPU use is above the target (a share of the CPU limit, or of 0.1 CPU per pod without one) and removing them five minutes after the load drops. A deployment keeps the number of pods the autoscaler chose. It needs metrics-server.
+- **Pull request previews** run on the cluster: each pull request gets its own Deployment, Service and Ingress (`pd-<uuid>-pr<N>`, one pod, volumes of its own) on its preview domain, built from the pull request and pushed to the registry as `<image>-pr<N>`. Closing the pull request removes it all.
+- **Access protection** (Domains tab) is enforced by the ingress controller. With **Traefik**: single sign-on with PortDock (forwardAuth to PortDock's Service when PortDock runs in the cluster, to its public address otherwise), password, allowed addresses and rate limit, as middlewares of the namespace. With **ingress-nginx**: password, allowed addresses and rate limit as annotations; single sign-on needs Traefik. An application whose protection cannot be enforced is not published at all, rather than published without it.
 - **Pre-deploy commands and scheduled jobs** run as a Job in a pod like the application's (same image, variables and volumes); the post-deploy command runs in a pod of the new version.
 - Other applications of the namespace reach it at `http://<application-name>:<port>`.
 - Logs, the terminal in a pod, start / stop / restart, the containers page, the topology map and the metrics history work as on Docker servers.
 
-**Not on Kubernetes yet** — use a Docker server for these: databases, one-click services and Docker Compose applications; pull request previews; canary deployments; www redirects and uploaded certificates; log drains and dynamic scans (DAST); host port mappings, custom Docker options and server directories as volumes. An application runs on one cluster, not on a cluster and other servers.
+**Docker Compose applications** run on a cluster without Docker Compose: PortDock reads the compose file (variables interpolated as Docker Compose does) and gives each service a Deployment (replicas, command, entrypoint, variables and `env_file`, `deploy.resources.limits`, the `healthcheck` as the probe, numeric `user`, `working_dir`) and a Service `pd-<uuid>-<service>`. Every pod of the application resolves the names of the services, so `http://api:8000` works as on a compose network, without taking names other applications of the namespace use. Named volumes become PersistentVolumeClaims; files of the repository mounted into a container (`./nginx.conf:/etc/nginx/nginx.conf`) become a ConfigMap (up to 1 MiB each; a directory of the repository must go into the image). Services with `build:` are built like an application (on the build server or in the cluster) and pushed to the registry as `<image>-<service>`. Domains go to the service each one targets; versions keep the compose file and the image of every service, so a version deploys again without a build. Previews of compose applications, `depends_on` ordering, host networking and devices stay on Docker servers.
 
-**Access protection** (single sign-on, password, allowed addresses, rate limit) is not enforced on Kubernetes yet. An application that has it is not published at all there, rather than published without it.
+**Databases** run on a cluster as a StatefulSet `pd-<uuid>` of one pod, with the engine's image, variables, command and health check, its data on a PersistentVolumeClaim (kept when it stops), a Service `pd-<uuid>` and one named after the database: applications of the namespace connect to either. **Public access** is a LoadBalancer Service on the database's public port (on k3s, a port of the nodes). Backups, restores (after a safety backup), downloads, scheduled backups and the SQL console work as on Docker: the dump runs in the pod, and the files are kept where PortDock runs. Point-in-time recovery, replicas, test restores and the private network are for databases on Docker servers.
+
+**Not on Kubernetes yet** — use a Docker server for these: one-click services; canary deployments; www redirects and uploaded certificates; log drains and dynamic scans (DAST); host port mappings, custom Docker options and server directories as volumes. An application runs on one cluster, not on a cluster and other servers.
 
 **All in one on a fresh server.** `install-kubernetes.sh` (Quick start, option 3; attached to every release) asks for the domain of the dashboard and sets up, on one Linux server:
 
 - **k3s**, with Traefik on ports 80 and 443, local storage and metrics-server; **cert-manager** and the `ClusterIssuer` `letsencrypt`, so the dashboard and every application domain get a Let's Encrypt certificate;
-- **Docker**, registered in PortDock as the server **build** (no proxy: the ports belong to the cluster), where images of applications from Git are built;
+- **Docker**, registered in PortDock as the server **build** (no proxy: the ports belong to the cluster), where images of applications from Git are built (or choose *In the cluster (BuildKit)* per application);
 - a **private registry** on the same domain (`https://<domain>/v2/`, user `portdock`, a generated password), the registry of the clusters: builds are pushed there and the cluster pulls them;
 - **PortDock** on `https://<domain>`, with the servers **test** and **prod** (the namespaces `portdock-test` and `portdock-prod`). A new application goes to the server named like its environment (`production` → prod, `test` → test).
 
 The first-run page asks for the **setup token** the installer prints in its link (`https://<domain>/login#setup=…`), so nobody else can claim the dashboard before you; `kubectl -n portdock get secret portdock-setup -o jsonpath='{.data.token}' | base64 -d` shows it again. PortDock's data is in `/data/portdock` on the server. Update PortDock from the dashboard (**Update available**, or *Settings → Updates*), or run the installer again (`PORTDOCK_VERSION=vX.Y.Z` for a given version), which also repairs the setup: passwords and data are kept. Unattended: `PORTDOCK_DOMAIN=panel.example.com` (and `PORTDOCK_EMAIL` for the Let's Encrypt account).
 
-**PortDock inside the cluster.** `deploy/kubernetes/portdock.yaml` (Quick start, option 4) runs PortDock as a StatefulSet with its data on a volume. The cluster is there as a server from the start, reached with the pod's service account, and applications go to the namespace `portdock-apps`. There is no Docker in a pod: applications from Git need a Docker server added in *Servers* and chosen as their build server.
+**PortDock inside the cluster.** `deploy/kubernetes/portdock.yaml` (Quick start, option 4) runs PortDock as a StatefulSet with its data on a volume. The cluster is there as a server from the start, reached with the pod's service account, and applications go to the namespace `portdock-apps`. There is no Docker in a pod: images of applications from Git are built in the cluster with BuildKit, or on a Docker server added in *Servers* and chosen as their build server.
 
 **Updates in Kubernetes** work from the dashboard as on Docker. PortDock checks the signature of the new image, backs up its database and key, and starts a Job of its current image in its namespace: the Job points the StatefulSet at the new image (by digest), waits up to five minutes for its pod to be ready, and otherwise goes back to the previous version and replaces the broken pod. The version that starts afterwards shows how it went in *Settings → Updates*. The manifest and the installer grant this right in PortDock's own namespace only (Role `portdock-self-update`); an installation from before v1.18 gets it by running the installer, or applying `portdock.yaml`, once. `kubectl -n portdock set image statefulset/portdock portdock=ghcr.io/gavrilencu/portdock:vX.Y.Z` still works too.
 
@@ -896,9 +916,9 @@ A Kubernetes cluster is an `Executor` too (`kube.Cluster`), one that refuses she
 
 ### Known limitations
 
-- Databases run on a single server (PostgreSQL can add replicas on other servers) and one-click services too. Applications can run on several servers; balance traffic between them with DNS or an external load balancer.
+- Databases run on a single server (PostgreSQL can add replicas on other servers) and one-click services too. Applications can run on several servers, balanced through the primary server over the private network, or with DNS or an external load balancer.
 - Pull request previews run on the primary server only.
-- On Kubernetes clusters, applications from an image or from Git are supported; databases, one-click services, Docker Compose applications, previews, canary deployments and access protection need a Docker server (see *Kubernetes clusters* above). Images are built on a Docker server, not in the cluster.
+- On Kubernetes clusters, one-click services and canary deployments need a Docker server, and databases there have no point-in-time recovery, replicas or test restores (see *Kubernetes clusters* above).
 - No Docker Swarm.
 - Point-in-time recovery is available for PostgreSQL; the other engines are backed up with logical dumps (test-restored automatically if you schedule it).
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, FileText } from "lucide-react";
+import { Download, FileText, Info } from "lucide-react";
 import { api } from "../lib/api";
 import type { Project } from "../lib/types";
 import { t } from "../lib/i18n";
@@ -43,7 +43,7 @@ export function ComplianceReport() {
       title={t("Compliance report")}
       description={t("The evidence auditors ask for, for a period: accounts and two-factor authentication, API tokens, protected environments, deployments with their approvals, security scans, backups with their test restores, point-in-time recovery, incidents, alerts and the audit log.")}
     >
-      <div className="grid gap-4 p-5 md:grid-cols-4">
+      <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4">
         <Field label={t("Period")}>
           <Select
             value={kind}
@@ -75,17 +75,24 @@ export function ComplianceReport() {
             ))}
           </Select>
         </Field>
-        <div className="flex flex-wrap items-center gap-2 md:col-span-4">
-          <a href={`/api/compliance/report?${query}`} target="_blank" rel="noreferrer">
-            <Button variant="primary" icon={<FileText className="size-4" />}>
+      </div>
+      <div className="border-t border-border bg-surface-2/40 px-4 py-4 sm:px-5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+          <a href={`/api/compliance/report?${query}`} target="_blank" rel="noreferrer" className="sm:shrink-0">
+            <Button variant="primary" icon={<FileText />} className="w-full justify-center sm:w-auto">
               {t("Open the report")}
             </Button>
           </a>
-          <a href={`/api/compliance/report?${query}&format=zip`} download>
-            <Button icon={<Download className="size-4" />}>{t("Download ZIP (HTML, CSV, JSON, checksums)")}</Button>
+          <a href={`/api/compliance/report?${query}&format=zip`} download className="min-w-0">
+            <Button icon={<Download />} className="w-full justify-center sm:w-auto">
+              <span className="min-w-0 truncate">{t("Download ZIP (HTML, CSV, JSON, checksums)")}</span>
+            </Button>
           </a>
-          <span className="text-xs text-muted">{t("The report opens in a new tab: print it or save it as PDF. Every export is written to the audit log.")}</span>
         </div>
+        <p className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-subtle">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-faint" />
+          {t("The report opens in a new tab: print it or save it as PDF. Every export is written to the audit log.")}
+        </p>
       </div>
     </Card>
   );

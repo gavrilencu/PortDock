@@ -29,8 +29,8 @@ export function LanguageSelect({ className }: { className?: string }) {
   const locale = useLocale();
   const change = useChangeLocale();
   return (
-    <label className={cn("relative inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-xs text-muted shadow-xs hover:text-fg", className)}>
-      <Languages className="size-3.5" />
+    <label className={cn("relative inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-muted shadow-xs transition-colors hover:border-border-strong hover:text-fg", className)}>
+      <Languages className="size-4" />
       <select aria-label={t("Language")} className="cursor-pointer appearance-none bg-transparent pr-1 outline-none" value={locale} onChange={(e) => isLocale(e.target.value) && change(e.target.value)}>
         {LOCALES.map((l) => (
           <option key={l.id} value={l.id}>

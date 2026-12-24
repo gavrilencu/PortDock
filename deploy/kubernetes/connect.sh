@@ -54,6 +54,38 @@ metadata:
   annotations:
     kubernetes.io/service-account.name: portdock
 type: kubernetes.io/service-account-token
+---
+# Traefik middlewares (HTTPS redirect, access protection) and the certificates
+# of the namespace: the role admin does not include custom resources.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: portdock-ingress
+  namespace: $NS
+rules:
+- apiGroups: ["traefik.io"]
+  resources: ["middlewares"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["cert-manager.io"]
+  resources: ["certificates", "certificates/status"]
+  verbs: ["get", "list", "watch", "patch", "update"]
+- apiGroups: ["acme.cert-manager.io"]
+  resources: ["challenges", "orders"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: portdock-ingress
+  namespace: $NS
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: portdock-ingress
+subjects:
+- kind: ServiceAccount
+  name: portdock
+  namespace: $NS
 EOF
 
 # Optional: lets PortDock show the cluster's capacity and its ingress classes.

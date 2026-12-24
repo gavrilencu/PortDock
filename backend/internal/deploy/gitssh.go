@@ -87,8 +87,12 @@ func KnownHostName(host string, port int) string {
 // KeyScan reads the host keys of an SSH server from server x (where the
 // clones run) and returns them as known_hosts lines with their fingerprints.
 func (e *Engine) KeyScan(ctx context.Context, x executor.Executor, host string, port int) (keys string, fingerprints []string, err error) {
-	out, err := executor.Output(ctx, x, fmt.Sprintf("docker run --rm%s --entrypoint ssh-keyscan %s -T 10 -p %d %s 2>/dev/null",
-		envFlags(buildProxyEnv(e.Network(ctx))), gitImage, port, q(host)))
+	cmd := fmt.Sprintf("docker run --rm%s --entrypoint ssh-keyscan %s -T 10 -p %d %s 2>/dev/null",
+		envFlags(buildProxyEnv(e.Network(ctx))), gitImage, port, q(host))
+	if _, inPod := x.(*buildPod); inPod {
+		cmd = fmt.Sprintf("ssh-keyscan -T 10 -p %d %s 2>/dev/null", port, q(host)) // the git container has it
+	}
+	out, err := executor.Output(ctx, x, cmd)
 	if err != nil && strings.TrimSpace(out) == "" {
 		return "", nil, fmt.Errorf("%s:%d did not answer as an SSH server", host, port)
 	}
@@ -163,8 +167,10 @@ func (e *Engine) knownHostsFor(ctx context.Context, x executor.Executor, host st
 
 // gitSSH prepares an SSH clone of app's repository in workdir: it writes the
 // deploy key and the host keys under workdir/.ssh (outside the build context)
-// and returns the docker flag setting GIT_SSH_COMMAND, plus a cleanup.
-func (j *job) gitSSH(ctx context.Context) (flags string, cleanup func(), err error) {
+// and returns the value of GIT_SSH_COMMAND for the clone ("" for a clone
+// over HTTPS), plus a cleanup. Paths are those of the clone container, which
+// mounts workdir at /work (a build pod has its volume there).
+func (j *job) gitSSH(ctx context.Context) (sshCommand string, cleanup func(), err error) {
 	host, port, isSSH, err := ParseSSHRepo(j.app.GitRepository)
 	if err != nil || !isSSH {
 		return "", func() {}, err
@@ -189,5 +195,5 @@ func (j *job) gitSSH(ctx context.Context) (flags string, cleanup func(), err err
 		return "", cleanup, err
 	}
 	cmd := "ssh -i /work/.ssh/id_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=/work/.ssh/known_hosts -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=20"
-	return " -e " + q("GIT_SSH_COMMAND="+cmd), cleanup, nil
+	return cmd, cleanup, nil
 }

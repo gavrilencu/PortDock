@@ -177,6 +177,15 @@ func (s *Server) validateApp(ctx context.Context, a *store.Application) error {
 	if a.Replicas > 20 {
 		return badRequest("replicas must be between 1 and 20")
 	}
+	if a.AutoscaleMax != 0 && (a.AutoscaleMax <= a.Replicas || a.AutoscaleMax > 100) {
+		return badRequest("the autoscaling maximum must be above the number of replicas, and at most 100")
+	}
+	if a.AutoscaleCPU == 0 {
+		a.AutoscaleCPU = 70
+	}
+	if a.AutoscaleCPU < 10 || a.AutoscaleCPU > 95 {
+		return badRequest("the autoscaling CPU target must be between 10 and 95 percent")
+	}
 	if a.HealthCheckTimeout <= 0 {
 		a.HealthCheckTimeout = 60
 	}
@@ -217,16 +226,17 @@ func (s *Server) validateApp(ctx context.Context, a *store.Application) error {
 			return badRequest("%v", err)
 		}
 	}
-	if a.BuildServerID == a.ServerID {
+	// On a cluster, choosing the cluster itself builds the image there (BuildKit).
+	if a.BuildServerID == a.ServerID && !srv.IsKubernetes() {
 		a.BuildServerID = 0
 	}
-	if a.BuildServerID != 0 {
+	if a.BuildServerID != 0 && a.BuildServerID != a.ServerID {
 		bs, err := store.ByID[store.Server](ctx, s.db, "servers", a.BuildServerID)
 		if err != nil {
 			return badRequest("build server not found")
 		}
 		if bs.IsKubernetes() {
-			return badRequest("images are built on a Docker server: choose one as the build server")
+			return badRequest("images are built on a Docker server or in the application's own cluster: choose one as the build server")
 		}
 	}
 	if a.RegistryID != 0 {
@@ -342,7 +352,7 @@ func (s *Server) createApplication(w http.ResponseWriter, r *http.Request) error
 	a := store.Application{
 		SourceType: "git", GitBranch: "main", BuildPack: "auto", BaseDirectory: "/", DockerfilePath: "Dockerfile",
 		ComposePath: "docker-compose.yml", PublishDirectory: "dist", Port: 3000, HTTPS: true, AutoDeploy: true,
-		HealthCheckTimeout: 60, Replicas: 1, CanaryMinutes: 10, CanaryMaxErrors: 5,
+		HealthCheckTimeout: 60, Replicas: 1, AutoscaleCPU: 70, CanaryMinutes: 10, CanaryMaxErrors: 5,
 	}
 	in := appInput{Application: &a}
 	if err := readJSON(r, &in); err != nil {

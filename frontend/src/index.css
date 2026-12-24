@@ -6,80 +6,113 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. Neutral-first palette with one restrained accent.
- * Brand colors live only in --accent*; change them to re-skin the product.
+ * Design tokens. Cool slate neutrals around the brand: the blue of the logo
+ * (--accent*) on its deep navy (--fg in light, the surfaces in dark).
+ * Change --accent* to re-skin the product.
  */
 :root {
-  --canvas: #f7f7f8;
+  --canvas: #f4f6fb;
   --surface: #ffffff;
-  --surface-2: #f4f4f5;
-  --surface-3: #ececee;
-  --border: #e4e4e7;
-  --border-strong: #d4d4d8;
-  --fg: #18181b;
-  --fg-muted: #52525b;
-  --fg-subtle: #71717a;
-  --fg-faint: #a1a1aa;
-  --inverse: #18181b;
-  --inverse-fg: #fafafa;
-  --accent: #4f46e5;
-  --accent-soft: #eef2ff;
+  --surface-2: #f1f4f9;
+  --surface-3: #e5eaf3;
+  --border: #e1e6ef;
+  --border-strong: #c9d2e0;
+  --fg: #0b1628;
+  --fg-muted: #42506a;
+  --fg-subtle: #627089;
+  --fg-faint: #97a2b7;
+  --inverse: #0b1628;
+  --inverse-fg: #f8fafc;
+  --accent: #1d63ed;
+  --accent-strong: #1751cc;
+  --accent-soft: #e9f0ff;
   --accent-fg: #ffffff;
-  --success: #15803d;
-  --success-soft: #f0fdf4;
-  --warning: #b45309;
-  --warning-soft: #fffbeb;
-  --danger: #b91c1c;
-  --danger-soft: #fef2f2;
-  --info: #1d4ed8;
-  --info-soft: #eff6ff;
-  --log-bg: #0c0c0e;
-  --shadow-sm: 0 1px 2px rgb(16 16 20 / 0.04);
-  --shadow-md: 0 1px 2px rgb(16 16 20 / 0.04), 0 4px 12px rgb(16 16 20 / 0.05);
-  --shadow-lg: 0 8px 32px rgb(16 16 20 / 0.12), 0 2px 6px rgb(16 16 20 / 0.06);
-  --ring: rgb(79 70 229 / 0.28);
+  --success: #0f7a3d;
+  --success-soft: #e8f8ee;
+  --warning: #a85608;
+  --warning-soft: #fff5e2;
+  --danger: #c42b2b;
+  --danger-soft: #fdecec;
+  --info: #0a67c4;
+  --info-soft: #e6f2fe;
+  --log-bg: #0a1220;
+  --shadow-sm: 0 1px 2px rgb(11 22 40 / 0.05);
+  --shadow-md: 0 1px 2px rgb(11 22 40 / 0.04), 0 6px 20px -6px rgb(11 22 40 / 0.08);
+  --shadow-lg: 0 18px 48px -12px rgb(11 22 40 / 0.22), 0 4px 12px rgb(11 22 40 / 0.06);
+  --ring: rgb(29 99 237 / 0.26);
   /* Chart palette (validated for CVD separation & contrast on light surface). */
-  --chart-1: #6366f1;
+  --chart-1: #2f6df0;
   --chart-2: #0d9488;
   --chart-3: #d97706;
   --chart-critical: #dc2626;
-  --chart-grid: #ececee;
+  --chart-grid: #e5eaf3;
 }
 
 .dark {
-  --canvas: #09090b;
-  --surface: #111113;
-  --surface-2: #18181b;
-  --surface-3: #212125;
-  --border: #232327;
-  --border-strong: #303036;
-  --fg: #f4f4f5;
-  --fg-muted: #a1a1aa;
-  --fg-subtle: #83838d;
-  --fg-faint: #5c5c66;
-  --inverse: #f4f4f5;
-  --inverse-fg: #09090b;
-  --accent: #818cf8;
-  --accent-soft: rgb(129 140 248 / 0.1);
-  --accent-fg: #0b0b12;
-  --success: #4ade80;
-  --success-soft: rgb(74 222 128 / 0.08);
-  --warning: #fbbf24;
-  --warning-soft: rgb(251 191 36 / 0.08);
+  --canvas: #070d18;
+  --surface: #0d1626;
+  --surface-2: #131e31;
+  --surface-3: #1b2840;
+  --border: #1d2a43;
+  --border-strong: #2c3c5b;
+  --fg: #eef2f9;
+  --fg-muted: #a9b5cb;
+  --fg-subtle: #8492ad;
+  --fg-faint: #5b6984;
+  --inverse: #eef2f9;
+  --inverse-fg: #070d18;
+  --accent: #5b96ff;
+  --accent-strong: #7aaaff;
+  --accent-soft: rgb(91 150 255 / 0.13);
+  --accent-fg: #041024;
+  --success: #45d483;
+  --success-soft: rgb(69 212 131 / 0.11);
+  --warning: #f6b73c;
+  --warning-soft: rgb(246 183 60 / 0.11);
   --danger: #f87171;
-  --danger-soft: rgb(248 113 113 / 0.08);
-  --info: #60a5fa;
-  --info-soft: rgb(96 165 250 / 0.08);
-  --log-bg: #070708;
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
-  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.25);
-  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
-  --ring: rgb(129 140 248 / 0.35);
-  --chart-1: #6d6ff2;
+  --danger-soft: rgb(248 113 113 / 0.11);
+  --info: #5eb0fb;
+  --info-soft: rgb(94 176 251 / 0.11);
+  --log-bg: #050a13;
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.45);
+  --shadow-lg: 0 20px 56px -12px rgb(0 0 0 / 0.65), 0 2px 8px rgb(0 0 0 / 0.3);
+  --ring: rgb(91 150 255 / 0.36);
+  --chart-1: #5b96ff;
   --chart-2: #2dd4bf;
   --chart-3: #fbbf24;
   --chart-critical: #ef5b5b;
-  --chart-grid: #212125;
+  --chart-grid: #1b2840;
+}
+
+/*
+ * The sidebar is navy in both themes, like the logo's background: it redefines
+ * the tokens, so everything inside it (buttons, badges, the update notice)
+ * follows without knowing where it is.
+ */
+.side-theme {
+  --surface: #0b1628;
+  --surface-2: rgb(255 255 255 / 0.07);
+  --surface-3: rgb(255 255 255 / 0.12);
+  --border: rgb(255 255 255 / 0.09);
+  --border-strong: rgb(255 255 255 / 0.18);
+  --fg: #f2f5fb;
+  --fg-muted: #b7c2d8;
+  --fg-subtle: #8d9bb6;
+  --fg-faint: #6c7a96;
+  --accent: #6ea4ff;
+  --accent-soft: rgb(91 150 255 / 0.18);
+  --success: #45d483;
+  --warning: #f6b73c;
+  --danger: #f87171;
+  --shadow-sm: none;
+  --ring: rgb(110 164 255 / 0.4);
+  background: var(--surface);
+  color: var(--fg);
+  scrollbar-color: rgb(255 255 255 / 0.18) transparent;
+}
+.dark .side-theme {
+  --surface: #0a1220;
 }
 
 @theme inline {
@@ -99,6 +132,7 @@
   --color-inverse: var(--inverse);
   --color-inverse-fg: var(--inverse-fg);
   --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-accent-fg: var(--accent-fg);
   --color-success: var(--success);
@@ -117,6 +151,11 @@
   --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Code", Menlo, Consolas, monospace;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: 1rem;
+  /* Softer corners everywhere: controls 8px, tiles 10px, cards 14px. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
 }
 
 html,
@@ -127,6 +166,8 @@ body,
 
 html {
   color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 html.dark {
   color-scheme: dark;
@@ -144,6 +185,15 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* iOS zooms the page into a focused field smaller than 16px. */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
@@ -155,6 +205,14 @@ body {
 }
 .scroll-subtle:hover {
   scrollbar-color: var(--border-strong) transparent;
+}
+
+/* A row that scrolls sideways without a scrollbar (chips, filters, tabs). */
+.scroll-none {
+  scrollbar-width: none;
+}
+.scroll-none::-webkit-scrollbar {
+  display: none;
 }
 
 ::selection {
@@ -184,7 +242,7 @@ body {
   position: relative;
   overflow: hidden;
   background: var(--surface-2);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 .skeleton::after {
   content: "";
@@ -211,6 +269,32 @@ body {
   animation: fade-in 120ms ease-out;
 }
 
+/* Phones: dialogs rise from the bottom edge, the navigation drawer slides in. */
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(28px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes drawer-in {
+  from { transform: translateX(-100%); }
+  to { transform: none; }
+}
+.animate-drawer {
+  animation: drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.animate-sheet {
+  animation: sheet-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (min-width: 640px) {
+  .animate-sheet {
+    animation: pop-in 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+/* Room for the home indicator of phones without a home button. */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 /* AI assistant: "typing" dots shown until the first words of a reply arrive. */
 @keyframes typing-dot {
   0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
@@ -222,8 +306,16 @@ body {
 
 /* Subtle dotted grid used on empty states and auth backdrop. */
 .bg-grid {
-  background-image: radial-gradient(circle at 1px 1px, var(--border) 1px, transparent 0);
-  background-size: 18px 18px;
+  background-image: radial-gradient(circle at 1px 1px, var(--border-strong) 1px, transparent 0);
+  background-size: 20px 20px;
+}
+
+/* The brand backdrop: navy with a blue glow (sign-in page, highlights). */
+.bg-brand {
+  background:
+    radial-gradient(60% 50% at 85% 0%, rgb(47 109 240 / 0.5), transparent 70%),
+    radial-gradient(50% 45% at 0% 100%, rgb(29 99 237 / 0.3), transparent 70%),
+    #0b1628;
 }
 
 .xterm {

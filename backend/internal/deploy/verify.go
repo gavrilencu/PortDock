@@ -111,6 +111,9 @@ func (e *Engine) testRestore(ctx context.Context, db store.Database, run store.B
 	if err != nil {
 		return 0, err
 	}
+	if _, ok := clusterOf(x); ok {
+		return 0, errKubeDBFeature("a test restore")
+	}
 	if !strings.HasPrefix(run.File, e.backupDir(db)+"/") {
 		return 0, errors.New("the backup file is not in the database's backup directory")
 	}

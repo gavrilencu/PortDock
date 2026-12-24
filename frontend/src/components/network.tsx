@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import type { Server, Settings } from "../lib/types";
 import { t, tMaybe, tx } from "../lib/i18n";
 import { Badge, Button, Card, Field, Input, Loading, PasswordInput, StatusDot, Switch, Table, Textarea, useConfirm } from "./ui";
+import { PrivateNetworkSettings } from "./overlay";
 
 const keys = [
   "proxy_http", "proxy_https", "proxy_no", "proxy_username", "proxy_password",
@@ -118,6 +119,8 @@ export function NetworkSettings() {
           </div>
         </div>
       </Card>
+
+      <PrivateNetworkSettings />
 
       <Card
         title={t("Docker Hub mirror")}

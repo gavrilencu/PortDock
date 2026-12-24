@@ -137,6 +137,9 @@ export interface Server {
   /** Registry that applications built from Git push to on this cluster (0: none). */
   kube_registry_id: number;
   has_kubeconfig: boolean;
+  /** The server is in the private network (Settings → Network & proxy), at overlay_ip. */
+  overlay_join?: boolean;
+  overlay_ip?: string;
 }
 
 export interface Environment {
@@ -218,6 +221,11 @@ export interface Application {
   cpu_limit: string;
   memory_limit: string;
   replicas: number;
+  /** Traffic of the replicas on the other servers goes through the primary server's proxy. */
+  load_balance?: boolean;
+  /** On Kubernetes: up to this many pods while the CPU use is above autoscale_cpu percent (0: off). */
+  autoscale_max?: number;
+  autoscale_cpu?: number;
   canary_percent?: number;
   canary_minutes?: number;
   canary_max_errors?: number;
@@ -390,6 +398,8 @@ export interface Database {
   database_name: string;
   public_port: number;
   public_host: string;
+  /** Port on the private address of its server (0: not reachable from the other servers). */
+  overlay_port: number;
   cpu_limit: string;
   memory_limit: string;
   custom_args: string;
@@ -409,6 +419,9 @@ export interface DatabaseDetail extends Database {
   server_name: string;
   access: Access;
   public_address: string;
+  /** How the applications of the other servers reach it (the private network). */
+  private_url?: string;
+  private_address?: string;
   recreated?: boolean;
   dns_status?: DNSStatus;
   dns_detail?: string;

@@ -56,6 +56,9 @@ func (s *Server) createReplica(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if s.onCluster(r.Context(), db.ServerID) {
+		return badRequest("replicas are available for PostgreSQL on Docker servers, not for a database on Kubernetes yet")
+	}
 	var in struct {
 		ServerID   int64 `json:"server_id"`
 		PublicPort int   `json:"public_port"`

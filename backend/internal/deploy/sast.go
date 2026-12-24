@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/portdock/portdock/internal/executor"
+	"github.com/portdock/portdock/internal/kube"
 	"github.com/portdock/portdock/internal/netcfg"
 	"github.com/portdock/portdock/internal/store"
 )
@@ -39,6 +40,15 @@ func (e *Engine) semgrepConfigs(ctx context.Context) []string {
 		v = DefaultSemgrepConfig
 	}
 	return store.SplitList(v)
+}
+
+// semgrepArgs is a Semgrep scan of dir, run in the container of a build pod.
+func semgrepArgs(configs []string, dir string) []string {
+	args := []string{"semgrep", "scan"}
+	for _, c := range configs {
+		args = append(args, "--config", c)
+	}
+	return append(args, "--sarif", "--quiet", "--metrics", "off", "--disable-version-check", "--timeout", "30", "--max-target-bytes", "1000000", dir)
 }
 
 func semgrepCmd(image string, configs []string, dir string, net netcfg.Config) string {
@@ -177,7 +187,10 @@ func (e *Engine) runSAST(ctx context.Context, x executor.Executor, app store.App
 	if log != nil {
 		log.Printf("Scanning the source with %s (rules: %s)…", image, strings.Join(e.semgrepConfigs(ctx), ", "))
 	}
-	out, err := executor.Output(ctx, x, semgrepCmd(image, e.semgrepConfigs(ctx), dir, e.Network(ctx)))
+	out, inPod, err := podOutput(ctx, x, kube.BuildSemgrep, semgrepArgs(e.semgrepConfigs(ctx), dir)...)
+	if !inPod {
+		out, err = executor.Output(ctx, x, semgrepCmd(image, e.semgrepConfigs(ctx), dir, e.Network(ctx)))
+	}
 	<-e.scanSlots
 	var fs []Finding
 	if err == nil || strings.Contains(out, `"runs"`) { // findings can come with a non-zero exit

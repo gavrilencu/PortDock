@@ -77,28 +77,28 @@ export function LoginPage() {
 
   return (
     <div className="grid min-h-full bg-surface lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
-      <div className="flex flex-col px-6 py-8 sm:px-12">
+      <div className="flex min-h-full flex-col px-5 py-5 sm:px-12 sm:py-8">
         <div className="flex items-center gap-2.5">
-          <Logo className="[&_img]:h-9" />
+          <Logo className="[&_img]:h-9 sm:[&_img]:h-10" />
           <LanguageSelect className="ml-auto" />
         </div>
-        <div className="flex flex-1 items-center justify-center py-12">
+        <div className="flex flex-1 items-center justify-center py-10 sm:py-12">
           {mfa ? (
-            <form onSubmit={submit} className="w-full max-w-[360px]">
-              <span className="flex size-10 items-center justify-center rounded-lg border border-border bg-surface-2">
-                <ShieldCheck className="size-5" />
+            <form onSubmit={submit} className="w-full max-w-[400px]">
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent ring-1 ring-inset ring-accent/15">
+                <ShieldCheck className="size-[22px]" />
               </span>
-              <h1 className="mt-5 text-2xl font-semibold tracking-[-0.025em]">{t("Two-factor authentication")}</h1>
-              <p className="mt-2 text-[13px] leading-relaxed text-subtle">
+              <h1 className="mt-5 text-2xl font-semibold tracking-[-0.025em] sm:text-[28px]">{t("Two-factor authentication")}</h1>
+              <p className="mt-2 text-sm leading-relaxed text-subtle">
                 {mfa.recovery ? t("Enter one of the recovery codes you saved when you set up two-factor authentication.") : t("Open your authenticator app and enter the 6-digit code for PortDock.")}
               </p>
               <div className="mt-8 space-y-4">
                 <Field label={mfa.recovery ? t("Recovery code") : t("Authentication code")}>
                   {mfa.recovery ? (
-                    <Input className="h-11 font-mono tracking-wider" value={mfa.code} onChange={(e) => setMfa({ ...mfa, code: e.target.value })} placeholder="xxxxx-xxxxx" autoFocus autoComplete="off" />
+                    <Input className="h-12 font-mono tracking-wider" value={mfa.code} onChange={(e) => setMfa({ ...mfa, code: e.target.value })} placeholder="xxxxx-xxxxx" autoFocus autoComplete="off" />
                   ) : (
                     <Input
-                      className="h-11 text-center font-mono text-lg tracking-[0.4em]"
+                      className="h-12 text-center font-mono text-lg tracking-[0.4em]"
                       inputMode="numeric"
                       autoComplete="one-time-code"
                       maxLength={6}
@@ -117,7 +117,7 @@ export function LoginPage() {
               <div className="mt-6 flex items-center justify-between text-xs">
                 <button
                   type="button"
-                  className="text-muted underline-offset-2 hover:text-fg hover:underline"
+                  className="py-1 font-medium text-accent underline-offset-2 hover:underline"
                   onClick={() => {
                     setMfa({ ...mfa, code: "", recovery: !mfa.recovery });
                     setError(null);
@@ -127,7 +127,7 @@ export function LoginPage() {
                 </button>
                 <button
                   type="button"
-                  className="text-muted underline-offset-2 hover:text-fg hover:underline"
+                  className="py-1 font-medium text-accent underline-offset-2 hover:underline"
                   onClick={() => {
                     setMfa(null);
                     setError(null);
@@ -140,9 +140,9 @@ export function LoginPage() {
           ) : setup && restoring ? (
             <SetupRestore onCancel={() => setRestoring(false)} setupToken={tokenRequired ? setupToken : ""} />
           ) : (
-            <form onSubmit={submit} className="w-full max-w-[360px]">
-              <h1 className="text-2xl font-semibold tracking-[-0.025em]">{setup ? t("Set up your instance") : t("Sign in")}</h1>
-              <p className="mt-2 text-[13px] leading-relaxed text-subtle">
+            <form onSubmit={submit} className="w-full max-w-[400px]">
+              <h1 className="text-2xl font-semibold tracking-[-0.025em] sm:text-[28px]">{setup ? t("Set up your instance") : t("Sign in")}</h1>
+              <p className="mt-2 text-sm leading-relaxed text-subtle">
                 {setup ? t("Create the owner account. You can invite your team afterwards.") : t("Welcome back. Sign in to access your workspace.")}
               </p>
               {ssoList.length > 0 && (
@@ -151,7 +151,7 @@ export function LoginPage() {
                     <a
                       key={p.slug}
                       href={`/api/auth/sso/${p.slug}/start?next=${encodeURIComponent(next)}`}
-                      className="flex h-10 w-full items-center justify-center gap-2.5 rounded-lg border border-border bg-surface text-[13px] font-medium shadow-xs transition-colors hover:border-border-strong hover:bg-surface-2"
+                      className="flex h-11 w-full items-center justify-center gap-2.5 rounded-lg border border-border-strong/70 bg-surface text-sm font-medium shadow-xs transition-colors hover:border-border-strong hover:bg-surface-2"
                     >
                       <ProviderMark kind={p.kind} name={p.name} className="size-5 text-[9px]" />
                       {t("Continue with {name}", { name: p.name })}
@@ -177,26 +177,26 @@ export function LoginPage() {
                             })
                       }
                     >
-                      <PasswordInput className="h-10 font-mono" value={setupToken} onChange={(e) => setSetupToken(e.target.value.trim())} required autoComplete="off" />
+                      <PasswordInput className="h-11 font-mono" value={setupToken} onChange={(e) => setSetupToken(e.target.value.trim())} required autoComplete="off" />
                     </Field>
                   )}
                   {setup && (
                     <Field label={t("Full name")}>
-                      <Input className="h-10" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Jane Cooper" autoFocus autoComplete="name" />
+                      <Input className="h-11" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Jane Cooper" autoFocus autoComplete="name" />
                     </Field>
                   )}
                   <Field label={ldapList.length ? t("Email or username") : t("Work email")} hint={ldapList.length && !setup ? t("Use your {directory} account or a PortDock account.", { directory: ldapList.map((d) => d.name).join(" / ") }) : undefined}>
-                    <Input className="h-10" type={ldapList.length ? "text" : "email"} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder={ldapList.length ? t("jdoe or jane@company.com") : "jane@company.com"} autoFocus={!setup && ssoList.length === 0} required autoComplete="username" />
+                    <Input className="h-11" type={ldapList.length ? "text" : "email"} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder={ldapList.length ? t("jdoe or jane@company.com") : "jane@company.com"} autoFocus={!setup && ssoList.length === 0} required autoComplete="username" />
                   </Field>
                   <Field label={t("Password")} hint={setup ? t("Use at least 8 characters.") : undefined}>
-                    <PasswordInput className="h-10" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={setup ? 8 : undefined} autoComplete={setup ? "new-password" : "current-password"} />
+                    <PasswordInput className="h-11" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={setup ? 8 : undefined} autoComplete={setup ? "new-password" : "current-password"} />
                   </Field>
                   {error ? <ErrorBox error={error} title={setup ? t("Could not create account") : t("Sign-in failed")} /> : null}
                   <Button type="submit" variant={ssoList.length > 0 ? "secondary" : "primary"} size="lg" className="w-full justify-center" loading={busy} trailing={!busy && <ArrowRight />}>
                     {setup ? t("Create owner account") : ssoList.length > 0 ? t("Continue with email") : t("Continue")}
                   </Button>
                   {setup && (
-                    <button type="button" onClick={() => setRestoring(true)} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+                    <button type="button" onClick={() => setRestoring(true)} className="py-1 text-xs font-medium text-accent underline-offset-2 hover:underline">
                       {t("Moving an instance? Restore it from a backup")}
                     </button>
                   )}
@@ -204,7 +204,7 @@ export function LoginPage() {
               ) : (
                 <div className="mt-4 space-y-4">
                   {error ? <ErrorBox error={error} title={t("Sign-in failed")} /> : null}
-                  <button type="button" onClick={() => setShowPassword(true)} className="text-xs text-muted underline-offset-2 hover:text-fg hover:underline">
+                  <button type="button" onClick={() => setShowPassword(true)} className="py-1 text-xs font-medium text-accent underline-offset-2 hover:underline">
                     {t("Owner sign-in with password")}
                   </button>
                 </div>
@@ -219,34 +219,35 @@ export function LoginPage() {
             </form>
           )}
         </div>
-        <div className="flex items-center justify-between text-xs text-faint">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-faint">
           <span className="flex items-center gap-1.5">
-            <Lock className="size-3" /> {t("Self-hosted · your data stays on your infrastructure")}
+            <Lock className="size-3 shrink-0" /> {t("Self-hosted · your data stays on your infrastructure")}
           </span>
           <span>v{data?.version}</span>
         </div>
         <Credits className="mt-2" />
       </div>
 
-      <div className="relative hidden overflow-hidden border-l border-border bg-canvas lg:block">
-        <div className="bg-grid absolute inset-0 opacity-70 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
-        <div className="relative flex h-full flex-col justify-center px-16 py-12">
-          <div className="max-w-[520px]">
-            <div className="inline-flex h-6 items-center gap-2 rounded-full border border-border bg-surface px-2.5 text-xs font-medium text-muted shadow-xs">
+      {/* The brand panel: navy with the blue glow of the logo. side-theme gives its tokens. */}
+      <div className="side-theme bg-brand relative hidden overflow-hidden lg:block">
+        <div className="bg-grid absolute inset-0 opacity-40 [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_70%)]" />
+        <div className="relative flex h-full flex-col justify-center px-12 py-12 xl:px-20">
+          <div className="max-w-[540px]">
+            <div className="inline-flex h-7 items-center gap-2 rounded-full border border-border-strong bg-surface-2 px-3 text-xs font-medium text-muted">
               <span className="size-1.5 rounded-full bg-success" /> {t("Platform engineering, simplified")}
             </div>
-            <h2 className="mt-5 text-[34px] font-semibold leading-[1.15] tracking-[-0.03em]">
+            <h2 className="mt-6 text-[34px] font-semibold leading-[1.15] tracking-[-0.03em] xl:text-[40px]">
               {t("Ship software on your own infrastructure — with the polish of a managed cloud.")}
             </h2>
             <div className="mt-10 space-y-3">
               {highlights.map((h) => (
-                <div key={h.title} className="flex gap-4 rounded-xl border border-border bg-surface p-4 shadow-card">
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2">
-                    <h.icon className="size-4" />
+                <div key={h.title} className="flex gap-4 rounded-2xl border border-border bg-surface-2 p-4 backdrop-blur-sm xl:p-5">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent ring-1 ring-inset ring-accent/20">
+                    <h.icon className="size-[18px]" />
                   </span>
                   <div>
-                    <div className="text-[13px] font-semibold">{t(h.title)}</div>
-                    <div className="mt-0.5 text-[13px] leading-relaxed text-subtle">{t(h.text)}</div>
+                    <div className="text-sm font-semibold">{t(h.title)}</div>
+                    <div className="mt-1 text-[13px] leading-relaxed text-muted">{t(h.text)}</div>
                   </div>
                 </div>
               ))}

@@ -126,6 +126,9 @@ func (e *Engine) CleanupPreview(ctx context.Context, app store.Application, pr i
 	if err != nil {
 		return err
 	}
+	if c, ok := clusterOf(x); ok {
+		return kubeRemovePreview(ctx, c, app.UUID, pr)
+	}
 	_ = writeRoutes(ctx, x, e.routesPath(app.UUID, pr), nil)
 	script := fmt.Sprintf(
 		docker.IDsCmd("ps", true, "label="+docker.LabelResource+"="+app.UUID, fmt.Sprintf("label=%s=%d", docker.LabelPR, pr))+" | xargs -r docker rm -f >/dev/null 2>&1; "+
@@ -152,7 +155,7 @@ func (e *Engine) DatabaseURLs(db store.Database, srv store.Server, fallbackHost 
 		return "", ""
 	}
 	pass := e.dbPassword(db)
-	internal = eng.URL(db.Username, pass, db.UUID, eng.Port, db.DatabaseName)
+	internal = eng.URL(db.Username, pass, DatabaseHost(db, srv), eng.Port, db.DatabaseName)
 	if db.PublicPort > 0 {
 		public = eng.URL(db.Username, pass, DatabasePublicHost(db, srv, fallbackHost), db.PublicPort, db.DatabaseName)
 	}
@@ -166,7 +169,8 @@ func DatabasePublicHost(db store.Database, srv store.Server, fallback string) st
 	if db.PublicHost != "" {
 		return db.PublicHost
 	}
-	if h := strings.TrimSpace(srv.Host); !srv.IsLocal && h != "" && !IsLoopbackHost(h) {
+	// The host of a cluster is its API server, not where its databases answer.
+	if h := strings.TrimSpace(srv.Host); !srv.IsLocal && !srv.IsKubernetes() && h != "" && !IsLoopbackHost(h) {
 		return h
 	}
 	if f := strings.TrimSpace(fallback); f != "" && !IsLoopbackHost(f) {
@@ -194,6 +198,9 @@ func (e *Engine) StartDatabase(ctx context.Context, db store.Database, recreate 
 	x, srv, err := e.pool.ForID(ctx, db.ServerID)
 	if err != nil {
 		return err
+	}
+	if c, ok := clusterOf(x); ok {
+		return e.kubeStartDatabase(ctx, c, srv, db, eng, recreate)
 	}
 	if err := docker.EnsureNetwork(ctx, x, e.cfg.ProxyNetwork); err != nil {
 		return err
@@ -349,6 +356,9 @@ func (e *Engine) DatabaseAction(ctx context.Context, db store.Database, action s
 	if err != nil {
 		return err
 	}
+	if c, ok := clusterOf(x); ok {
+		return e.kubeDatabaseAction(ctx, c, db, action)
+	}
 	if err := docker.ContainerAction(ctx, x, action, db.UUID); err != nil {
 		return err
 	}
@@ -361,11 +371,14 @@ func (e *Engine) DatabaseAction(ctx context.Context, db store.Database, action s
 }
 
 func (e *Engine) DeleteDatabase(ctx context.Context, db store.Database, volumes bool) error {
-	e.DeleteReplicas(ctx, db)
 	x, _, err := e.pool.ForID(ctx, db.ServerID)
 	if err != nil {
 		return err
 	}
+	if c, ok := clusterOf(x); ok {
+		return kubeDeleteDatabase(ctx, c, db, volumes)
+	}
+	e.DeleteReplicas(ctx, db)
 	cmd := "docker rm -f " + q(db.UUID) + " >/dev/null 2>&1; true"
 	if volumes {
 		cmd += "; docker volume rm -f " + q(db.VolumeName()) + " >/dev/null 2>&1; true"
@@ -380,7 +393,7 @@ func (e *Engine) StreamBackup(ctx context.Context, db store.Database, run store.
 	if !strings.HasPrefix(run.File, e.backupDir(db)+"/") {
 		return errors.New("invalid backup file")
 	}
-	x, _, err := e.pool.ForID(ctx, db.ServerID)
+	x, _, err := e.dbShell(ctx, db)
 	if err != nil {
 		return err
 	}

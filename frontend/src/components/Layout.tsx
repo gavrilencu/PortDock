@@ -58,11 +58,11 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 /** The PortDock wordmark: one image per theme (public/logo-on-light.png, logo-on-dark.png). */
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, onDark }: { className?: string; onDark?: boolean }) {
   return (
     <span className={cn("inline-flex shrink-0 select-none", className)}>
-      <img src="/logo-on-light.png" alt="PortDock" draggable={false} className="h-8 w-auto dark:hidden" />
-      <img src="/logo-on-dark.png" alt="PortDock" draggable={false} className="hidden h-8 w-auto dark:block" />
+      {!onDark && <img src="/logo-on-light.png" alt="PortDock" draggable={false} className="h-8 w-auto dark:hidden" />}
+      <img src="/logo-on-dark.png" alt="PortDock" draggable={false} className={cn("h-8 w-auto", !onDark && "hidden dark:block")} />
     </span>
   );
 }
@@ -112,23 +112,26 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
   const firing = useFiringAlerts().data ?? [];
   const critical = firing.some((a) => a.severity === "critical");
   return (
-    <aside className={cn("flex h-full flex-col border-r border-border bg-surface transition-[width] duration-200", collapsed ? "w-[60px]" : "w-[248px]")}>
-      <div className={cn("flex h-14 items-center border-b border-border", collapsed ? "justify-center px-2" : "px-3")}>
-        <Link to="/" onClick={onNavigate} title={t("Self-hosted platform")} className={cn("flex min-w-0 items-center rounded-md", !collapsed && "flex-1 px-1.5 py-1 hover:bg-surface-2")}>
-          {collapsed ? <LogoMark /> : <Logo />}
+    <aside className={cn("side-theme flex h-full max-w-[86vw] flex-col border-r border-border transition-[width] duration-200", collapsed ? "w-[68px]" : "w-[264px]")}>
+      <div className={cn("flex h-14 shrink-0 items-center md:h-16", collapsed ? "justify-center px-2" : "px-4")}>
+        <Link to="/" onClick={onNavigate} title={t("Self-hosted platform")} className="flex min-w-0 items-center rounded-lg">
+          {collapsed ? <LogoMark className="size-8" /> : <Logo onDark className="[&_img]:h-10" />}
         </Link>
       </div>
 
-      <div className={cn("pt-3", collapsed ? "px-2" : "px-3")}>
+      <div className={cn("pt-1", collapsed ? "px-3" : "px-3")}>
         <button
-          onClick={openPalette}
+          onClick={() => {
+            onNavigate?.();
+            openPalette();
+          }}
           className={cn(
-            "flex h-8 w-full items-center gap-2 rounded-md border border-border bg-surface-2/60 text-[13px] text-subtle shadow-xs transition-colors hover:border-border-strong hover:text-fg",
-            collapsed ? "justify-center" : "px-2.5",
+            "flex h-10 w-full items-center gap-2.5 rounded-lg border border-border bg-surface-2 text-[13px] text-subtle transition-colors hover:border-border-strong hover:text-fg md:h-9",
+            collapsed ? "justify-center" : "px-3",
           )}
           title={t("Search (Ctrl+K)")}
         >
-          <Search className="size-3.5" />
+          <Search className="size-4" />
           {!collapsed && (
             <>
               <span className="flex-1 text-left">{t("Search…")}</span>
@@ -138,11 +141,11 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
         </button>
       </div>
 
-      <nav className={cn("flex-1 overflow-y-auto pb-4", collapsed ? "px-2" : "px-3")}>
+      <nav className="flex-1 overflow-y-auto px-3 pb-4">
         {navGroups.map((g) => (
-          <div key={g.label} className="mt-5">
-            {!collapsed ? <div className="mb-1 px-2 text-2xs font-medium uppercase tracking-wider text-faint">{t(g.label)}</div> : <div className="mx-2 mb-2 h-px bg-border" />}
-            <div className="space-y-px">
+          <div key={g.label} className="mt-6 first:mt-5">
+            {!collapsed ? <div className="mb-1.5 px-3 text-2xs font-semibold uppercase tracking-[0.08em] text-faint">{t(g.label)}</div> : <div className="mx-2 mb-3 h-px bg-border" />}
+            <div className="space-y-0.5">
               {g.items.filter((n) => user.role !== "member" || !(n as { adminOnly?: boolean }).adminOnly).map((n) => {
                 const it = n as typeof n & { match?: string; exclude?: string; end?: boolean };
                 return (
@@ -157,9 +160,9 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
                       if (it.match) active = location.pathname === "/settings" && location.search.includes(it.match);
                       if (it.exclude && location.search.includes(it.exclude)) active = false;
                       return cn(
-                        "group flex h-8 items-center gap-2.5 rounded-md text-[13px] font-medium transition-colors [&_svg]:size-4",
-                        collapsed ? "justify-center" : "px-2",
-                        active ? "bg-surface-2 text-fg [&_svg]:text-fg" : "text-muted hover:bg-surface-2/70 hover:text-fg [&_svg]:text-faint hover:[&_svg]:text-muted",
+                        "group flex h-10 items-center gap-3 rounded-lg text-[13px] font-medium transition-colors md:h-9 [&_svg]:size-[18px]",
+                        collapsed ? "justify-center" : "px-3",
+                        active ? "bg-accent-soft text-fg [&_svg]:text-accent" : "text-muted hover:bg-surface-2 hover:text-fg [&_svg]:text-subtle hover:[&_svg]:text-fg",
                       );
                     }}
                   >
@@ -169,7 +172,7 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
                     </span>
                     {!collapsed && <span className="flex-1">{t(n.label)}</span>}
                     {!collapsed && n.to === "/alerts" && firing.length > 0 && (
-                      <span className={cn("rounded px-1.5 text-2xs font-semibold leading-4 text-white", critical ? "bg-danger" : "bg-warning")}>{firing.length}</span>
+                      <span className={cn("min-w-5 rounded-full px-1.5 text-center text-2xs font-semibold leading-5 text-[#0b1628]", critical ? "bg-danger" : "bg-warning")}>{firing.length}</span>
                     )}
                   </NavLink>
                 );
@@ -179,12 +182,13 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
         ))}
       </nav>
 
-      <div className={cn("space-y-1 border-t border-border py-2", collapsed ? "px-2" : "px-3")}>
+      <div className="pb-safe shrink-0 border-t border-border">
+      <div className="space-y-1 px-3 py-3">
         <div className="pb-1">
           <SidebarUpdate collapsed={collapsed} />
         </div>
         {onToggle && (
-          <button onClick={onToggle} className={cn("flex h-8 w-full items-center gap-2.5 rounded-md text-[13px] text-muted hover:bg-surface-2 hover:text-fg [&_svg]:size-4 [&_svg]:text-faint", collapsed ? "justify-center" : "px-2")}>
+          <button onClick={onToggle} title={collapsed ? t("Collapse sidebar") : undefined} className={cn("flex h-9 w-full items-center gap-3 rounded-lg text-[13px] text-muted transition-colors hover:bg-surface-2 hover:text-fg [&_svg]:size-[18px] [&_svg]:text-subtle", collapsed ? "justify-center" : "px-3")}>
             {collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             {!collapsed && t("Collapse sidebar")}
           </button>
@@ -193,7 +197,7 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
           side="top"
           align="start"
           trigger={
-            <button className={cn("flex w-full items-center gap-2.5 rounded-md py-1.5 text-left transition-colors hover:bg-surface-2", collapsed ? "justify-center" : "px-2")}>
+            <button className={cn("flex w-full items-center gap-3 rounded-lg py-2 text-left transition-colors hover:bg-surface-2", collapsed ? "justify-center" : "px-2.5")}>
               <Avatar name={user.name || user.email} />
               {!collapsed && (
                 <>
@@ -240,6 +244,7 @@ function Sidebar({ user, collapsed, onToggle, onNavigate, theme, setTheme, onLog
           </MenuItem>
         </Menu>
       </div>
+      </div>
     </aside>
   );
 }
@@ -251,7 +256,7 @@ function SystemStatus() {
   return (
     <Link
       to="/servers"
-      className="hidden h-7 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-muted shadow-xs transition-colors hover:text-fg sm:flex"
+      className="hidden h-8 items-center gap-2 rounded-full border border-border bg-surface px-3 text-xs font-medium text-muted shadow-xs transition-colors hover:border-border-strong hover:text-fg sm:flex"
     >
       <span className={cn("relative flex size-2 rounded-full", down ? "bg-danger" : "bg-success")}>
         <span className={cn("absolute inset-0 animate-ping rounded-full opacity-40", down ? "bg-danger" : "bg-success")} />
@@ -261,20 +266,33 @@ function SystemStatus() {
   );
 }
 
-function Topbar({ onMenu, slotRef }: { onMenu: () => void; slotRef: (el: HTMLDivElement | null) => void }) {
+const iconButton = "flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-fg [&_svg]:size-[18px]";
+
+function Topbar({ onMenu, slotRef, setTheme }: { onMenu: () => void; slotRef: (el: HTMLDivElement | null) => void; setTheme: (m: ThemeMode) => void }) {
   const user = useUser();
   const admin = user.role !== "member";
+  const openPalette = useCommandPalette();
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-border bg-surface/85 px-4 backdrop-blur-md md:px-6">
-      <button onClick={onMenu} className="-ml-1 flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface-2 md:hidden">
-        <MenuIcon className="size-4" />
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-border bg-surface/85 px-3 backdrop-blur-md sm:gap-2.5 sm:px-6 md:h-16 lg:px-8">
+      <button onClick={onMenu} aria-label={t("More")} className={cn(iconButton, "md:hidden")}>
+        <MenuIcon />
       </button>
-      <div ref={slotRef} className="flex min-w-0 flex-1 items-center" />
+      <Link to="/" className="md:hidden">
+        <LogoMark />
+      </Link>
+      <div ref={slotRef} className="flex min-w-0 flex-1 items-center px-1.5 md:px-0" />
       <SystemStatus />
+      <button onClick={openPalette} title={t("Search (Ctrl+K)")} className={cn(iconButton, "md:hidden")}>
+        <Search />
+      </button>
+      <button onClick={() => setTheme(document.documentElement.classList.contains("dark") ? "light" : "dark")} title={t("Theme")} className={iconButton}>
+        <Sun className="hidden dark:block" />
+        <Moon className="dark:hidden" />
+      </button>
       <Menu
         trigger={
-          <Button variant="primary" size="sm" icon={<Plus />}>
-            {t("Create")}
+          <Button variant="primary" icon={<Plus />} className="max-sm:w-9 max-sm:justify-center max-sm:gap-0 max-sm:px-0">
+            <span className="max-sm:hidden">{t("Create")}</span>
           </Button>
         }
       >
@@ -294,6 +312,43 @@ function Topbar({ onMenu, slotRef }: { onMenu: () => void; slotRef: (el: HTMLDiv
         )}
       </Menu>
     </header>
+  );
+}
+
+const bottomNav = [
+  { to: "/", label: tk("Overview"), icon: LayoutDashboard, end: true },
+  { to: "/projects", label: tk("Projects"), icon: FolderKanban },
+  { to: "/deployments", label: tk("Deployments"), icon: Rocket },
+  { to: "/servers", label: tk("Servers"), icon: ServerIcon },
+];
+
+/** Phones: the four places people go most, one thumb away; the rest is in the drawer. */
+function BottomNav({ onMore }: { onMore: () => void }) {
+  const firing = useFiringAlerts().data ?? [];
+  const item = "relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors [&_svg]:size-5";
+  return (
+    <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md md:hidden">
+      <div className="flex px-1">
+        {bottomNav.map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cn(item, isActive ? "text-accent" : "text-subtle")}>
+            {({ isActive }) => (
+              <>
+                {isActive && <span className="absolute inset-x-5 top-0 h-0.5 rounded-b-full bg-accent" />}
+                <n.icon />
+                <span className="max-w-full truncate px-1">{t(n.label)}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+        <button type="button" onClick={onMore} className={cn(item, "text-subtle")}>
+          <span className="relative flex">
+            <MenuIcon />
+            {firing.length > 0 && <span className={cn("absolute -right-1 -top-1 size-2 rounded-full", firing.some((a) => a.severity === "critical") ? "bg-danger" : "bg-warning")} />}
+          </span>
+          <span className="max-w-full truncate px-1">{t("More")}</span>
+        </button>
+      </div>
+    </nav>
   );
 }
 
@@ -361,29 +416,32 @@ export function AppLayout() {
             <Sidebar user={data.user} collapsed={collapsed} onToggle={toggle} theme={theme} setTheme={setTheme} onLogout={logout} />
           </div>
           {mobile && (
-            <div className="animate-fade fixed inset-0 z-40 flex md:hidden">
-              <Sidebar user={data.user} collapsed={false} onNavigate={() => setMobile(false)} theme={theme} setTheme={setTheme} onLogout={logout} />
-              <div className="flex-1 bg-black/40" onClick={() => setMobile(false)}>
-                <button className="m-3 flex size-8 items-center justify-center rounded-md bg-surface text-muted">
+            <div className="animate-fade fixed inset-0 z-50 flex bg-[#0b1628]/50 backdrop-blur-[2px] md:hidden">
+              <div className="animate-drawer h-full shadow-pop">
+                <Sidebar user={data.user} collapsed={false} onNavigate={() => setMobile(false)} theme={theme} setTheme={setTheme} onLogout={logout} />
+              </div>
+              <div className="flex-1" onClick={() => setMobile(false)}>
+                <button aria-label={t("Cancel")} className="m-3 flex size-9 items-center justify-center rounded-full bg-surface text-muted shadow-pop">
                   <X className="size-4" />
                 </button>
               </div>
             </div>
           )}
           <div className="flex min-w-0 flex-1 flex-col">
-            <Topbar onMenu={() => setMobile(true)} slotRef={setSlot} />
+            <Topbar onMenu={() => setMobile(true)} slotRef={setSlot} setTheme={setTheme} />
             <main className="min-h-0 flex-1 overflow-y-auto">
               <HeaderSlotProvider value={slot}>
-                <div className="flex min-h-full w-full flex-col px-4 pt-6 md:px-6">
+                <div className="flex min-h-full w-full flex-col px-4 pt-5 sm:px-6 sm:pt-7 lg:px-8">
                   <div className="flex-1">
                     <Outlet />
                   </div>
-                  <footer className="mt-10 border-t border-border py-4">
+                  <footer className="mt-12 border-t border-border py-5 max-md:pb-24">
                     <Credits />
                   </footer>
                 </div>
               </HeaderSlotProvider>
             </main>
+            <BottomNav onMore={() => setMobile(true)} />
           </div>
         </div>
         <Suspense fallback={null}>

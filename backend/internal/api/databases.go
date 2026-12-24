@@ -95,7 +95,7 @@ func (s *Server) dbOut(ctx context.Context, db store.Database) databaseDTO {
 	internal, public := s.engine.DatabaseURLs(db, srv, fallback)
 	eng := templates.Engines[db.Engine]
 	dto := databaseDTO{Database: db, Password: s.box.MustDecrypt(db.Password), InternalURL: internal, PublicURL: public,
-		Hostname: db.UUID, Port: eng.Port, EngineName: eng.Name, ServerName: srv.Name,
+		Hostname: deploy.DatabaseHost(db, srv), Port: eng.Port, EngineName: eng.Name, ServerName: srv.Name,
 		PublicAddress: deploy.DatabasePublicHost(db, srv, fallback)}
 	dto.PrivateURL, dto.PrivateAddress = s.engine.DatabasePrivateURL(ctx, db, srv)
 	dto.Environment, _ = store.ByID[store.Environment](ctx, s.db, "environments", db.EnvironmentID)
@@ -140,6 +140,12 @@ func normalizePublicHost(raw string) (string, error) {
 		return "", badRequest("invalid public host: use a domain such as db.example.com")
 	}
 	return h, nil
+}
+
+// onCluster reports whether the server id is a Kubernetes cluster.
+func (s *Server) onCluster(ctx context.Context, id int64) bool {
+	srv, err := store.ByID[store.Server](ctx, s.db, "servers", id)
+	return err == nil && srv.IsKubernetes()
 }
 
 // validatePublicAccess normalizes db.PublicHost and checks that db.PublicPort is a
@@ -216,7 +222,9 @@ func (s *Server) createDatabase(w http.ResponseWriter, r *http.Request) error {
 	if srv, err := store.ByID[store.Server](r.Context(), s.db, "servers", db.ServerID); err != nil {
 		return badRequest("server not found")
 	} else if srv.IsKubernetes() {
-		return badRequest("databases cannot run on a Kubernetes cluster yet: choose a Docker server")
+		if err := deploy.CheckKubeDatabase(db); err != nil {
+			return badRequest("%v", err)
+		}
 	}
 	if err := s.requireEnv(r, db.EnvironmentID, permWrite); err != nil {
 		return err
@@ -334,6 +342,11 @@ func (s *Server) updateDatabase(w http.ResponseWriter, r *http.Request) error {
 	db.Username, db.DatabaseName = orig.Username, orig.DatabaseName
 	if err := s.validatePublicAccess(r.Context(), &db); err != nil {
 		return err
+	}
+	if s.onCluster(r.Context(), db.ServerID) {
+		if err := deploy.CheckKubeDatabase(db); err != nil {
+			return badRequest("%v", err)
+		}
 	}
 	if err := store.Update(r.Context(), s.db, "databases", &db); err != nil {
 		return err

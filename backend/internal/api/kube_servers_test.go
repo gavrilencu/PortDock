@@ -142,26 +142,31 @@ func TestKubernetesServerAPI(t *testing.T) {
 		t.Fatal("the kubeconfig changed without a new one being sent")
 	}
 
-	// What needs Docker is refused on a cluster, with a reason.
+	// What only exists on Docker servers is refused on a cluster, with a reason.
 	_, project := e.do(owner, "POST", "/api/projects", map[string]any{"name": "shop"})
 	envID := project["environments"].([]any)[0].(map[string]any)["id"]
 	for what, req := range map[string]struct {
 		path string
 		body map[string]any
 	}{
-		"a database":            {"/api/databases", map[string]any{"name": "pg", "engine": "postgres", "server_id": id, "environment_id": envID}},
-		"a compose application": {"/api/applications", map[string]any{"name": "stack", "server_id": id, "environment_id": envID, "source_type": "git", "build_pack": "compose", "git_repository": "https://git.corp/a/b.git"}},
-		"previews":              {"/api/applications", map[string]any{"name": "web", "server_id": id, "environment_id": envID, "source_type": "image", "build_pack": "image", "docker_image": "nginx", "preview_enabled": true}},
-		"a cluster as build server": {"/api/applications", map[string]any{"name": "api", "server_id": id, "environment_id": envID, "source_type": "image", "build_pack": "image", "docker_image": "nginx",
+		"a database in the private network": {"/api/databases", map[string]any{"name": "pg", "engine": "postgres", "server_id": id, "environment_id": envID, "overlay_port": 15432}},
+		"previews of a compose application": {"/api/applications", map[string]any{"name": "stack", "server_id": id, "environment_id": envID, "source_type": "git", "build_pack": "compose",
+			"git_repository": "https://git.corp/a/b.git", "preview_enabled": true}},
+		"another cluster as build server": {"/api/applications", map[string]any{"name": "api", "server_id": id, "environment_id": envID, "source_type": "image", "build_pack": "image", "docker_image": "nginx",
 			"build_server_id": mustInsertCluster(t, e)}},
 	} {
 		if code, res := e.do(owner, "POST", req.path, req.body); code != 400 {
 			t.Fatalf("%s on a cluster must be refused: %d %v", what, code, res)
 		}
 	}
-	code, app := e.do(owner, "POST", "/api/applications", map[string]any{"name": "web", "server_id": id, "environment_id": envID, "source_type": "image", "build_pack": "image", "docker_image": "nginx:1.27", "port": 80})
+	code, app := e.do(owner, "POST", "/api/applications", map[string]any{"name": "web", "server_id": id, "environment_id": envID, "source_type": "image", "build_pack": "image", "docker_image": "nginx:1.27", "port": 80, "preview_enabled": true})
 	if code != 200 {
-		t.Fatalf("an image application on a cluster: %d %v", code, app)
+		t.Fatalf("an image application with previews on a cluster: %d %v", code, app)
+	}
+	// The cluster itself builds the images of its applications (BuildKit).
+	if code, res := e.do(owner, "POST", "/api/applications", map[string]any{"name": "api", "server_id": id, "environment_id": envID, "source_type": "git", "build_pack": "dockerfile",
+		"git_repository": "https://git.corp/a/api.git", "build_server_id": id}); code != 200 || res["build_server_id"] != float64(id) {
+		t.Fatalf("building in the cluster: %d %v", code, res)
 	}
 	// With an application on it, the server cannot be pointed at another namespace.
 	if code, res := e.do(owner, "PATCH", "/api/servers/"+strconv.FormatInt(id, 10), map[string]any{"kube_namespace": "elsewhere"}); code != 400 {

@@ -146,20 +146,25 @@ func (e *Engine) backup(ctx context.Context, b store.Backup, db store.Database, 
 
 	var warning string
 	err := func() error {
-		x, _, err := e.pool.ForID(ctx, db.ServerID)
+		sx, _, err := e.pool.ForID(ctx, db.ServerID)
 		if err != nil {
 			return err
 		}
-		if state, _, err := docker.State(ctx, x, db.UUID); err != nil || state != "running" {
+		if state, _, err := docker.State(ctx, sx, db.UUID); err != nil || state != "running" {
 			return errors.New("the database is not running; start it to back it up")
+		}
+		// On a cluster the dump runs in the pod and the file is kept where PortDock runs.
+		x, exec, err := e.dbShell(ctx, db)
+		if err != nil {
+			return err
 		}
 		cmd := eng.BackupCmd(db.Username, e.dbPassword(db), db.DatabaseName)
 		// pipefail so a failing dump isn't hidden by gzip; the dump goes to a
 		// temporary name first so a half-written file never looks complete.
 		const pipefail = "(set -o pipefail) 2>/dev/null && set -o pipefail; "
 		part := run.File + ".part"
-		script := fmt.Sprintf("mkdir -p %s && docker exec %s sh -c %s > %s && mv -f %s %s && stat -c %%s %s",
-			q(dir), q(db.UUID), q(pipefail+cmd), q(part), q(part), q(run.File), q(run.File))
+		script := fmt.Sprintf("mkdir -p %s && %s sh -c %s > %s && mv -f %s %s && stat -c %%s %s",
+			q(dir), exec(false), q(pipefail+cmd), q(part), q(part), q(run.File), q(run.File))
 		out, err := executor.Output(ctx, x, script)
 		if err != nil {
 			_ = x.Run(context.WithoutCancel(ctx), "rm -f "+q(part)+" "+q(run.File), executor.RunOpts{})
@@ -220,7 +225,7 @@ func (e *Engine) pruneBackups(ctx context.Context, b store.Backup, db store.Data
 	if err != nil || len(old) == 0 {
 		return
 	}
-	x, _, err := e.pool.ForID(ctx, db.ServerID)
+	x, _, err := e.dbShell(ctx, db)
 	if err != nil {
 		return
 	}
@@ -292,13 +297,13 @@ func (e *Engine) restore(ctx context.Context, db store.Database, run store.Backu
 	set("running", "Restoring…")
 
 	eng := templates.Engines[db.Engine]
-	x, _, err := e.pool.ForID(ctx, db.ServerID)
+	x, exec, err := e.dbShell(ctx, db)
 	if err != nil {
 		fail(err)
 		return
 	}
 	cmd := eng.RestoreCmd(db.Username, e.dbPassword(db), db.DatabaseName, path.Base(run.File))
-	if _, err := executor.Output(ctx, x, fmt.Sprintf("cat %s | docker exec -i %s sh -c %s", q(run.File), q(db.UUID), q(cmd))); err != nil {
+	if _, err := executor.Output(ctx, x, fmt.Sprintf("cat %s | %s sh -c %s", q(run.File), exec(true), q(cmd))); err != nil {
 		fail(fmt.Errorf("%w (the data before the restore is kept in the safety backup of %s)", err, safety.CreatedAt))
 		return
 	}
@@ -314,7 +319,7 @@ func (e *Engine) DeleteBackupRun(ctx context.Context, db store.Database, run sto
 		if !strings.HasPrefix(run.File, e.backupDir(db)+"/") {
 			return errors.New("invalid backup file")
 		}
-		x, _, err := e.pool.ForID(ctx, db.ServerID)
+		x, _, err := e.dbShell(ctx, db)
 		if err != nil {
 			return err
 		}
@@ -337,7 +342,7 @@ func (e *Engine) RecoverBackups(ctx context.Context) {
 			if r.File != "" {
 				if b, err := store.ByID[store.Backup](ctx, e.db, "backups", r.BackupID); err == nil {
 					if db, err := store.ByID[store.Database](ctx, e.db, "databases", b.DatabaseID); err == nil {
-						if x, _, err := e.pool.ForID(ctx, db.ServerID); err == nil && strings.HasPrefix(r.File, e.backupDir(db)+"/") {
+						if x, _, err := e.dbShell(ctx, db); err == nil && strings.HasPrefix(r.File, e.backupDir(db)+"/") {
 							_ = x.Run(ctx, "rm -f "+q(r.File)+" "+q(r.File+".part"), executor.RunOpts{})
 						}
 					}

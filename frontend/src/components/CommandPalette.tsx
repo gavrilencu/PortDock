@@ -135,10 +135,10 @@ function Palette({ onClose, setTheme, onLogout }: { onClose: () => void; setThem
 
   let lastGroup = "";
   return createPortal(
-    <div className="animate-fade fixed inset-0 z-50 flex items-start justify-center bg-black/40 p-4 pt-[12vh] backdrop-blur-[2px] dark:bg-black/60" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="animate-pop w-full max-w-[640px] overflow-hidden rounded-xl border border-border bg-surface shadow-pop" onKeyDown={onKey}>
-        <div className="flex h-12 items-center gap-3 border-b border-border px-4">
-          <Search className="size-4 text-subtle" />
+    <div className="animate-fade fixed inset-0 z-50 flex items-start justify-center bg-[#0b1628]/45 p-3 pt-3 backdrop-blur-[3px] sm:p-4 sm:pt-[12vh] dark:bg-black/65" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="animate-pop flex max-h-[calc(100dvh-1.5rem)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-pop" onKeyDown={onKey}>
+        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-border px-4">
+          <Search className="size-[18px] text-accent" />
           <input
             autoFocus
             value={q}
@@ -146,35 +146,37 @@ function Palette({ onClose, setTheme, onLogout }: { onClose: () => void; setThem
             placeholder={t("Search projects, applications, servers or run a command…")}
             className="h-full flex-1 bg-transparent text-sm placeholder:text-faint focus:outline-none"
           />
-          <Kbd>Esc</Kbd>
+          <button type="button" onClick={onClose} className="flex">
+            <Kbd>Esc</Kbd>
+          </button>
         </div>
-        <div ref={listRef} className="max-h-[420px] overflow-y-auto p-1.5">
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-2 sm:max-h-[420px]">
           {items.length === 0 && <div className="px-3 py-10 text-center text-[13px] text-subtle">{t("No results for “{q}”", { q })}</div>}
           {items.map((it, idx) => {
             const header = it.group !== lastGroup;
             lastGroup = it.group;
             return (
               <div key={it.id}>
-                {header && <div className="px-2.5 pb-1 pt-2.5 text-2xs font-medium uppercase tracking-wider text-faint">{it.group === "Actions" ? t("Actions") : it.group}</div>}
+                {header && <div className="px-2.5 pb-1 pt-3 text-2xs font-semibold uppercase tracking-wider text-faint">{it.group === "Actions" ? t("Actions") : it.group}</div>}
                 <button
                   data-idx={idx}
                   onMouseMove={() => setActive(idx)}
                   onClick={it.run}
-                  className={cn("flex h-10 w-full items-center gap-3 rounded-md px-2.5 text-left text-[13px] [&_svg]:size-4", idx === active ? "bg-surface-2 text-fg" : "text-muted")}
+                  className={cn("flex h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-[13px] [&_svg]:size-4 [&_svg]:shrink-0", idx === active ? "bg-accent-soft text-fg" : "text-muted")}
                 >
-                  <span className={cn(idx === active ? "text-fg" : "text-faint")}>{it.icon}</span>
+                  <span className={cn(idx === active ? "text-accent" : "text-faint")}>{it.icon}</span>
                   <span className="truncate font-medium text-fg">{it.label}</span>
                   {it.hint && <span className="truncate text-xs text-faint">{it.hint}</span>}
                   <span className="ml-auto flex items-center gap-2">
                     {it.status && <StatusDot status={it.status} />}
-                    {idx === active && <ArrowRight className="text-subtle" />}
+                    {idx === active && <ArrowRight className="text-accent" />}
                   </span>
                 </button>
               </div>
             );
           })}
         </div>
-        <div className="flex h-10 items-center gap-4 border-t border-border bg-surface-2/50 px-4 text-2xs text-subtle">
+        <div className="hidden h-10 shrink-0 items-center gap-4 border-t border-border bg-surface-2/60 px-4 text-2xs text-subtle sm:flex">
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> {t("navigate")}

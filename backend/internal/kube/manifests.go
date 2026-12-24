@@ -82,12 +82,36 @@ type Workload struct {
 	// CPU and Memory are limits, as Kubernetes quantities ("" for none).
 	CPU    string
 	Memory string
+	// CPURequest is the CPU a pod asks for ("" for none; with a limit and no
+	// request, Kubernetes requests the limit). An autoscaler measures the CPU
+	// pods use against it.
+	CPURequest string
 	// HealthPath is probed over HTTP on the first port; without it the port is
 	// probed with a TCP connection.
 	HealthPath string
 	// StartupSeconds is how long the application may take to answer.
 	StartupSeconds int
 	Mounts         []Mount
+	// ExecCheck, when set, is the health check: a command run in the
+	// container (a compose healthcheck) instead of probing the first port.
+	ExecCheck []string
+	// HostAliases resolve names to addresses in the pods (hostname → IP): the
+	// services of a compose file reach each other by their names.
+	HostAliases map[string]string
+	WorkingDir  string
+	// RunAsUser and RunAsGroup (-1: the image's) set the user of the container.
+	RunAsUser, RunAsGroup int64
+	// Files are files of a ConfigMap mounted at a path (one file each).
+	Files []FileMount
+	// FSGroup owns the volumes of the pod (0: as the storage creates them).
+	FSGroup int64
+}
+
+// FileMount mounts the key of a ConfigMap as the file Path.
+type FileMount struct {
+	ConfigMap string
+	Key       string
+	Path      string
 }
 
 // Mount is a PersistentVolumeClaim mounted in the container.
@@ -149,17 +173,29 @@ func (w Workload) podSpec(probes bool) Object {
 	if w.Memory != "" {
 		limits["memory"] = w.Memory
 	}
+	resources := Object{}
 	if len(limits) > 0 {
-		c["resources"] = Object{"limits": limits}
+		resources["limits"] = limits
 	}
-	if probes && len(w.Ports) > 0 {
-		check := Object{"tcpSocket": Object{"port": w.Ports[0]}}
-		if w.HealthPath != "" {
+	if w.CPURequest != "" {
+		resources["requests"] = Object{"cpu": w.CPURequest}
+	}
+	if len(resources) > 0 {
+		c["resources"] = resources
+	}
+	if probes && (len(w.Ports) > 0 || len(w.ExecCheck) > 0) {
+		var check Object
+		switch {
+		case len(w.ExecCheck) > 0:
+			check = Object{"exec": Object{"command": w.ExecCheck}}
+		case w.HealthPath != "":
 			p := w.HealthPath
 			if !strings.HasPrefix(p, "/") {
 				p = "/" + p
 			}
 			check = Object{"httpGet": Object{"path": p, "port": w.Ports[0]}}
+		default:
+			check = Object{"tcpSocket": Object{"port": w.Ports[0]}}
 		}
 		probe := func(period, failures int) Object {
 			o := Object{"periodSeconds": period, "timeoutSeconds": 5, "failureThreshold": failures}
@@ -184,13 +220,56 @@ func (w Workload) podSpec(probes bool) Object {
 	if w.PullSecret != "" {
 		spec["imagePullSecrets"] = []Object{{"name": w.PullSecret}}
 	}
-	if len(w.Mounts) > 0 {
-		vols, mounts := make([]Object, len(w.Mounts)), make([]Object, len(w.Mounts))
-		for i, m := range w.Mounts {
-			name := "v" + strconv.Itoa(i)
-			vols[i] = Object{"name": name, "persistentVolumeClaim": Object{"claimName": m.Claim}}
-			mounts[i] = Object{"name": name, "mountPath": m.Path, "readOnly": m.ReadOnly}
+	if w.WorkingDir != "" {
+		c["workingDir"] = w.WorkingDir
+	}
+	if w.RunAsUser > 0 || w.RunAsGroup > 0 {
+		sc := Object{}
+		if w.RunAsUser > 0 {
+			sc["runAsUser"] = w.RunAsUser
 		}
+		if w.RunAsGroup > 0 {
+			sc["runAsGroup"] = w.RunAsGroup
+		}
+		c["securityContext"] = sc
+	}
+	if w.FSGroup > 0 {
+		spec["securityContext"] = Object{"fsGroup": w.FSGroup}
+	}
+	if len(w.HostAliases) > 0 {
+		byIP := map[string][]string{}
+		for host, ip := range w.HostAliases {
+			byIP[ip] = append(byIP[ip], host)
+		}
+		ips := make([]string, 0, len(byIP))
+		for ip := range byIP {
+			ips = append(ips, ip)
+		}
+		sort.Strings(ips)
+		aliases := make([]Object, len(ips))
+		for i, ip := range ips {
+			sort.Strings(byIP[ip])
+			aliases[i] = Object{"ip": ip, "hostnames": byIP[ip]}
+		}
+		spec["hostAliases"] = aliases
+	}
+	var vols, mounts []Object
+	for i, m := range w.Mounts {
+		name := "v" + strconv.Itoa(i)
+		vols = append(vols, Object{"name": name, "persistentVolumeClaim": Object{"claimName": m.Claim}})
+		mounts = append(mounts, Object{"name": name, "mountPath": m.Path, "readOnly": m.ReadOnly})
+	}
+	seen := map[string]string{}
+	for _, f := range w.Files {
+		name, ok := seen[f.ConfigMap]
+		if !ok {
+			name = "f" + strconv.Itoa(len(seen))
+			seen[f.ConfigMap] = name
+			vols = append(vols, Object{"name": name, "configMap": Object{"name": f.ConfigMap}})
+		}
+		mounts = append(mounts, Object{"name": name, "mountPath": f.Path, "subPath": f.Key, "readOnly": true})
+	}
+	if len(vols) > 0 {
 		spec["volumes"] = vols
 		c["volumeMounts"] = mounts
 	}
@@ -215,6 +294,26 @@ func Deployment(w Workload) Object {
 			"selector":             Object{"matchLabels": w.Selector},
 			"strategy":             strategy,
 			"template":             Object{"metadata": Object{"labels": w.podLabels()}, "spec": w.podSpec(true)},
+		},
+	}
+}
+
+// Autoscaler renders a HorizontalPodAutoscaler that keeps the Deployment name
+// between min and max pods, adding pods while their average CPU use is above
+// cpuPercent of what they request. Scaling down waits five minutes, the
+// default, so a short lull does not remove pods that are needed again.
+func Autoscaler(name string, labels map[string]string, min, max, cpuPercent int) Object {
+	return Object{
+		"apiVersion": "autoscaling/v2", "kind": "HorizontalPodAutoscaler",
+		"metadata": meta(name, labels),
+		"spec": Object{
+			"scaleTargetRef": Object{"apiVersion": "apps/v1", "kind": "Deployment", "name": name},
+			"minReplicas":    min,
+			"maxReplicas":    max,
+			"metrics": []Object{{
+				"type":     "Resource",
+				"resource": Object{"name": "cpu", "target": Object{"type": "Utilization", "averageUtilization": cpuPercent}},
+			}},
 		},
 	}
 }
@@ -247,6 +346,11 @@ func Service(name string, labels, selector map[string]string, ports []int) Objec
 		"metadata": meta(name, labels),
 		"spec":     Object{"type": "ClusterIP", "selector": selector, "ports": sp},
 	}
+}
+
+// ConfigMap renders a ConfigMap.
+func ConfigMap(name string, labels, data map[string]string) Object {
+	return Object{"apiVersion": "v1", "kind": "ConfigMap", "metadata": meta(name, labels), "data": data}
 }
 
 // Secret renders an Opaque Secret.
@@ -295,8 +399,11 @@ type IngressOptions struct {
 	// without one, HTTPS hosts use the ingress controller's default certificate.
 	Issuer string
 	// Middlewares are the Traefik middlewares of the Ingress's routers
-	// ("<namespace>-<name>@kubernetescrd"), such as the HTTPS redirect.
-	Middlewares string
+	// ("<namespace>-<name>@kubernetescrd"), such as the HTTPS redirect, in
+	// the order they run.
+	Middlewares []string
+	// Annotations are added as they are (those of ingress-nginx).
+	Annotations map[string]string
 }
 
 // TLSSecretName is the Secret cert-manager stores the certificate of host in.
@@ -368,8 +475,11 @@ func Ingress(name string, labels map[string]string, routes []Route, o IngressOpt
 			annotations["cert-manager.io/cluster-issuer"] = o.Issuer
 		}
 	}
-	if o.Middlewares != "" {
-		annotations["traefik.ingress.kubernetes.io/router.middlewares"] = o.Middlewares
+	if len(o.Middlewares) > 0 {
+		annotations["traefik.ingress.kubernetes.io/router.middlewares"] = strings.Join(o.Middlewares, ",")
+	}
+	for k, v := range o.Annotations {
+		annotations[k] = v
 	}
 	if len(annotations) > 0 {
 		m["annotations"] = annotations

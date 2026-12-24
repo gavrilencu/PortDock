@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Boxes, KeyRound, Plus, Server as ServerIcon } from "lucide-react";
+import { Boxes, Check, ChevronRight, CircleAlert, Info, KeyRound, Plus, Server as ServerIcon } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { Server, SSHKey } from "../lib/types";
 import { AdminOnly } from "../components/Layout";
-import { Badge, Button, CopyField, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge } from "../components/ui";
+import { Badge, Button, CopyField, Field, IconTile, Input, Loading, Modal, PageHeader, Select, StatusBadge, StatusDot, Textarea } from "../components/ui";
 import { useServers } from "../components/shared";
 import { useRegistries } from "../components/registries";
-import { timeAgo } from "../lib/utils";
+import { cn, timeAgo } from "../lib/utils";
 import { t, tx } from "../lib/i18n";
 
 export function ServersPage() {
@@ -17,14 +17,24 @@ export function ServersPage() {
   const [params, setParams] = useSearchParams();
   const open = params.get("new") === "1";
   const setOpen = (v: boolean) => setParams(v ? { new: "1" } : {});
+  const online = (data ?? []).filter((s) => s.status === "reachable").length;
   return (
     <>
       <PageHeader
+        icon={<ServerIcon />}
         title={t("Servers")}
         subtitle={t("Compute capacity available to your organization. Connect any Linux host over SSH, or a Kubernetes cluster.")}
+        meta={
+          data && data.length > 0 ? (
+            <span className="flex items-center gap-2">
+              <StatusDot status={online === data.length ? "reachable" : online ? "degraded" : "unreachable"} />
+              {t("{online} of {n} server online|{online} of {n} servers online", { online, n: data.length })}
+            </span>
+          ) : undefined
+        }
         actions={
           <AdminOnly>
-            <Button variant="primary" icon={<Plus />} onClick={() => setOpen(true)}>
+            <Button variant="primary" icon={<Plus />} className="w-full justify-center sm:w-auto" onClick={() => setOpen(true)}>
               {t("Connect server")}
             </Button>
           </AdminOnly>
@@ -35,51 +45,64 @@ export function ServersPage() {
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data!.map((s) => (
-            <Link key={s.id} to={`/servers/${s.id}`} className="rounded-xl border border-border bg-surface p-5 shadow-card transition-[border,box-shadow] hover:border-border-strong hover:shadow-pop">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-surface-2 text-muted">
-                    {s.kind === "kubernetes" ? <Boxes className="size-5" /> : <ServerIcon className="size-5" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-semibold">
-                      {s.name} {s.is_local && <Badge>{t("Local")}</Badge>} {s.kind === "kubernetes" && <Badge>Kubernetes</Badge>}
-                    </div>
-                    <div className="truncate font-mono text-xs text-muted">
-                      {s.kind === "kubernetes" ? s.host.replace(/^https?:\/\//, "") : s.is_local ? t("this machine") : `${s.user}@${s.host}:${s.port}`}
-                    </div>
-                  </div>
-                </div>
-                <StatusBadge status={s.status} />
-              </div>
-              <div className="mt-5 grid grid-cols-3 gap-3 border-t border-border pt-4 text-xs">
-                <div>
-                  <div className="text-subtle">{s.kind === "kubernetes" ? "Kubernetes" : "Docker"}</div>
-                  <div className="mt-0.5 truncate font-medium">{s.docker_version || "—"}</div>
-                </div>
-                {s.kind === "kubernetes" ? (
-                  <div>
-                    <div className="text-subtle">{t("Namespace")}</div>
-                    <div className="mt-0.5 truncate font-medium">{s.kube_namespace}</div>
-                  </div>
-                ) : (
-                  <div>
-                    <div className="text-subtle">{t("Proxy")}</div>
-                    <div className="mt-0.5 font-medium capitalize">{s.proxy_status}</div>
-                  </div>
-                )}
-                <div>
-                  <div className="text-subtle">{t("Last check")}</div>
-                  <div className="mt-0.5 font-medium">{timeAgo(s.last_check_at)}</div>
-                </div>
-              </div>
-              {s.status === "unreachable" && s.status_message && <p className="mt-4 line-clamp-2 text-xs text-danger">{s.status_message}</p>}
-            </Link>
+            <ServerCard key={s.id} s={s} />
           ))}
         </div>
       )}
       <AddServerModal open={open} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/** One server at a glance: state, kind, address and the facts of its last check. */
+function ServerCard({ s }: { s: Server }) {
+  const kube = s.kind === "kubernetes";
+  const down = s.status === "unreachable";
+  const facts: [string, ReactNode][] = [
+    [kube ? "Kubernetes" : "Docker", s.docker_version || "—"],
+    kube ? [t("Namespace"), s.kube_namespace] : [t("Proxy"), <span className="capitalize">{s.proxy_status}</span>],
+    [t("Last check"), timeAgo(s.last_check_at)],
+  ];
+  return (
+    <Link
+      to={`/servers/${s.id}`}
+      className="group flex flex-col rounded-xl border border-border bg-surface p-4 shadow-card transition-[border,box-shadow] hover:border-accent/40 hover:shadow-pop focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] sm:p-5"
+    >
+      <div className="flex items-start gap-3">
+        <IconTile tone={down ? "danger" : "accent"}>{kube ? <Boxes /> : <ServerIcon />}</IconTile>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 truncate text-[15px] font-semibold leading-5 tracking-[-0.01em]">{s.name}</span>
+            <ChevronRight className="size-4 shrink-0 text-faint transition-[translate,color] group-hover:translate-x-0.5 group-hover:text-accent" />
+          </div>
+          <div className="mt-0.5 truncate font-mono text-xs text-subtle">
+            {kube ? s.host.replace(/^https?:\/\//, "") : s.is_local ? t("this machine") : `${s.user}@${s.host}:${s.port}`}
+          </div>
+        </div>
+        <StatusBadge status={s.status} className="shrink-0" />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <Badge tone={kube ? "info" : "accent"}>
+          {kube ? <Boxes /> : <ServerIcon />}
+          {kube ? "Kubernetes" : "Docker"}
+        </Badge>
+        {s.is_local && <Badge>{t("Local")}</Badge>}
+      </div>
+      <dl className="mt-4 grid grid-cols-3 gap-3 rounded-lg bg-surface-2/70 px-3 py-2.5 text-xs">
+        {facts.map(([k, v], i) => (
+          <div key={i} className="min-w-0">
+            <dt className="truncate text-subtle">{k}</dt>
+            <dd className="mt-0.5 truncate font-medium">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {down && s.status_message && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg border border-danger/25 bg-danger-soft px-3 py-2 text-xs leading-relaxed text-danger">
+          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+          <span className="line-clamp-2 min-w-0 break-words">{s.status_message}</span>
+        </p>
+      )}
+    </Link>
   );
 }
 
@@ -90,7 +113,7 @@ export function KubeFields({ value, onChange }: { value: KubeSettings; onChange:
   const regs = useRegistries();
   return (
     <>
-      <Field label={t("Registry of the cluster")} hint={t("Applications built from Git without a registry of their own push their images here, and the cluster pulls them from it.")} className="md:col-span-2">
+      <Field label={t("Registry of the cluster")} hint={t("Applications built from Git without a registry of their own push their images here, and the cluster pulls them from it.")} className="sm:col-span-2">
         <Select value={value.kube_registry_id || 0} onChange={(e) => onChange({ kube_registry_id: Number(e.target.value) })}>
           <option value={0}>{t("None: each application chooses one")}</option>
           {regs.data?.registries.map((r) => (
@@ -114,6 +137,11 @@ export function KubeFields({ value, onChange }: { value: KubeSettings; onChange:
       </Field>
     </>
   );
+}
+
+/** A tinted note with the command or the key to copy. */
+function Callout({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn("min-w-0 rounded-xl border border-info/25 bg-info-soft px-4 py-3 text-[13px]", className)}>{children}</div>;
 }
 
 function AddServerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -172,28 +200,36 @@ function AddServerModal({ open, onClose }: { open: boolean; onClose: () => void 
         </>
       }
     >
-      <div className="mb-4 grid grid-cols-2 gap-2">
+      <div className="mb-5 grid gap-2 sm:grid-cols-2">
         {(["docker", "kubernetes"] as const).map((v) => (
           <button
             key={v}
             type="button"
+            aria-pressed={kind === v}
             onClick={() => setKind(v)}
-            className={`flex items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors ${kind === v ? "border-accent bg-accent/5" : "border-border hover:border-border-strong"}`}
+            className={cn(
+              "flex items-center gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]",
+              kind === v ? "border-accent bg-accent-soft" : "border-border hover:border-border-strong hover:bg-surface-2/60",
+            )}
           >
-            {v === "docker" ? <ServerIcon className="size-5 shrink-0 text-muted" /> : <Boxes className="size-5 shrink-0 text-muted" />}
-            <span>
-              <span className="block font-medium">{v === "docker" ? t("Linux server") : t("Kubernetes cluster")}</span>
-              <span className="block text-xs text-muted">{v === "docker" ? t("Docker, over SSH") : t("One namespace, with a kubeconfig")}</span>
+            <IconTile tone={kind === v ? "accent" : "neutral"}>{v === "docker" ? <ServerIcon /> : <Boxes />}</IconTile>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-semibold">{v === "docker" ? t("Linux server") : t("Kubernetes cluster")}</span>
+              <span className="block text-xs leading-relaxed text-subtle">{v === "docker" ? t("Docker, over SSH") : t("One namespace, with a kubeconfig")}</span>
             </span>
+            {kind === v && <Check className="size-4 shrink-0 text-accent" />}
           </button>
         ))}
       </div>
       {kind === "kubernetes" && (
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="rounded-lg border border-info/30 bg-info/5 p-4 text-sm md:col-span-2">
-            <p className="mb-2 text-muted">{t("Run this where kubectl reaches the cluster: it creates the namespace and a service account limited to it, and prints the kubeconfig to paste below.")}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Callout className="sm:col-span-2">
+            <p className="mb-2.5 flex items-start gap-2 leading-relaxed text-muted">
+              <Info className="mt-0.5 size-4 shrink-0 text-info" />
+              {t("Run this where kubectl reaches the cluster: it creates the namespace and a service account limited to it, and prints the kubeconfig to paste below.")}
+            </p>
             <CopyField value={`curl -fsSL https://raw.githubusercontent.com/gavrilencu/PortDock/main/deploy/kubernetes/connect.sh | bash -s -- ${k.kube_namespace || "portdock"}`} />
-          </div>
+          </Callout>
           <Field label={t("Name")}>
             <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="prod-cluster" autoFocus />
           </Field>
@@ -203,26 +239,20 @@ function AddServerModal({ open, onClose }: { open: boolean; onClose: () => void 
           <Field
             label="Kubeconfig"
             hint={t("With an embedded token or certificate (a service account is best). Files of cloud providers that run a program to sign in are refused. Stored encrypted.")}
-            className="md:col-span-2"
+            className="sm:col-span-2"
           >
-            <textarea
-              className="h-36 w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs shadow-xs focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--ring)]"
-              value={k.kubeconfig}
-              onChange={(e) => setK({ ...k, kubeconfig: e.target.value })}
-              placeholder={"apiVersion: v1\nkind: Config\nclusters: …"}
-              spellCheck={false}
-            />
+            <Textarea className="h-36 text-xs" value={k.kubeconfig} onChange={(e) => setK({ ...k, kubeconfig: e.target.value })} placeholder={"apiVersion: v1\nkind: Config\nclusters: …"} />
           </Field>
           <KubeFields value={k} onChange={(v) => setK({ ...k, ...v })} />
-          <Field label={t("Wildcard domain")} hint={t("Optional: apps get <name>.<domain> automatically. Point *.domain to the cluster's ingress.")} className="md:col-span-2">
+          <Field label={t("Wildcard domain")} hint={t("Optional: apps get <name>.<domain> automatically. Point *.domain to the cluster's ingress.")} className="sm:col-span-2">
             <Input value={f.wildcard_domain} onChange={(e) => setF({ ...f, wildcard_domain: e.target.value })} placeholder="apps.example.com" />
           </Field>
-          <p className="text-xs text-muted md:col-span-2">
-            {t("Images are built on a Docker server and pushed to the application's registry, where the cluster pulls them. Databases, one-click services and Docker Compose applications stay on Docker servers.")}
+          <p className="text-xs leading-relaxed text-subtle sm:col-span-2">
+            {t("Images are built on a Docker server, or by a pod of the cluster (BuildKit), and pushed to the registry the cluster pulls from. Applications, Docker Compose stacks, previews and databases run on the cluster; one-click services stay on Docker servers.")}
           </p>
         </div>
       )}
-      <div className={kind === "kubernetes" ? "hidden" : "grid gap-4 md:grid-cols-2"}>
+      <div className={kind === "kubernetes" ? "hidden" : "grid gap-4 sm:grid-cols-2"}>
         <Field label={t("Name")}>
           <Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} placeholder="prod-1" autoFocus />
         </Field>
@@ -235,12 +265,12 @@ function AddServerModal({ open, onClose }: { open: boolean; onClose: () => void 
         <Field label={t("SSH port")}>
           <Input type="number" value={f.port} onChange={(e) => setF({ ...f, port: Number(e.target.value) })} />
         </Field>
-        <Field label={t("Wildcard domain")} hint={t("Optional: apps get <name>.<domain> automatically. Point *.domain to this server.")} className="md:col-span-2">
+        <Field label={t("Wildcard domain")} hint={t("Optional: apps get <name>.<domain> automatically. Point *.domain to this server.")} className="sm:col-span-2">
           <Input value={f.wildcard_domain} onChange={(e) => setF({ ...f, wildcard_domain: e.target.value })} placeholder="apps.example.com" />
         </Field>
-        <div className="space-y-3 md:col-span-2">
+        <div className="min-w-0 space-y-3 sm:col-span-2">
           <Field label={t("SSH key")}>
-            <div className="flex gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row">
               <Select value={keyId} onChange={(e) => setF({ ...f, ssh_key_id: Number(e.target.value) })} className="flex-1">
                 {!keys.data?.length && <option value={0}>{t("No keys yet")}</option>}
                 {keys.data?.map((k) => (
@@ -249,42 +279,38 @@ function AddServerModal({ open, onClose }: { open: boolean; onClose: () => void 
                   </option>
                 ))}
               </Select>
-              <Button icon={<KeyRound className="size-4" />} onClick={() => setNewKey({ name: `${f.name || "server"}-key`, private_key: "" })}>
+              <Button icon={<KeyRound />} className="justify-center" onClick={() => setNewKey({ name: `${f.name || "server"}-key`, private_key: "" })}>
                 {t("New key")}
               </Button>
             </div>
           </Field>
           {newKey && (
-            <div className="space-y-3 rounded-lg border border-border bg-surface-2/50 p-4">
+            <div className="space-y-4 rounded-xl border border-border bg-surface-2/60 p-4">
               <Field label={t("Key name")}>
                 <Input value={newKey.name} onChange={(e) => setNewKey({ ...newKey, name: e.target.value })} />
               </Field>
               <Field label={t("Private key")} hint={t("Leave empty to generate a new Ed25519 key pair.")}>
-                <textarea
-                  className="h-24 w-full rounded-md border border-border bg-surface px-3 py-2 font-mono text-xs shadow-xs focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--ring)]"
-                  value={newKey.private_key}
-                  onChange={(e) => setNewKey({ ...newKey, private_key: e.target.value })}
-                  placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
-                />
+                <Textarea className="h-24 text-xs" value={newKey.private_key} onChange={(e) => setNewKey({ ...newKey, private_key: e.target.value })} placeholder="-----BEGIN OPENSSH PRIVATE KEY-----" />
               </Field>
-              <div className="flex justify-end gap-2">
-                <Button size="sm" variant="ghost" onClick={() => setNewKey(null)}>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <Button variant="ghost" className="justify-center" onClick={() => setNewKey(null)}>
                   {t("Cancel")}
                 </Button>
-                <Button size="sm" variant="primary" loading={createKey.isPending} onClick={() => createKey.mutate()}>
+                <Button variant="primary" className="justify-center" loading={createKey.isPending} onClick={() => createKey.mutate()}>
                   {newKey.private_key ? t("Import key") : t("Generate key")}
                 </Button>
               </div>
             </div>
           )}
           {selectedKey && (
-            <div className="rounded-lg border border-info/30 bg-info/5 p-4 text-sm">
-              <p className="mb-2 text-muted">
-                {tx("Add this public key to {file} on the server:", { file: <code className="text-fg">~/.ssh/authorized_keys</code> })}
+            <Callout>
+              <p className="mb-2.5 flex items-start gap-2 leading-relaxed text-muted">
+                <Info className="mt-0.5 size-4 shrink-0 text-info" />
+                <span>{tx("Add this public key to {file} on the server:", { file: <code className="font-mono text-xs text-fg">~/.ssh/authorized_keys</code> })}</span>
               </p>
               <CopyField value={selectedKey.public_key} />
-              <p className="mt-2 font-mono text-xs text-muted">echo "{selectedKey.public_key.slice(0, 40)}…" &gt;&gt; ~/.ssh/authorized_keys</p>
-            </div>
+              <p className="mt-2 break-all font-mono text-xs text-subtle">echo "{selectedKey.public_key.slice(0, 40)}…" &gt;&gt; ~/.ssh/authorized_keys</p>
+            </Callout>
           )}
         </div>
       </div>

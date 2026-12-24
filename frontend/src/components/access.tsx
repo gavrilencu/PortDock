@@ -40,8 +40,9 @@ export function AccessNotice({ access }: { access: Access }) {
         ? t("This is a protected environment: only project maintainers can change it. You can still request deployments.")
         : t("Your role does not allow changes here.");
   return (
-    <div className="mb-5 flex items-center gap-2.5 rounded-lg border border-border bg-surface-2/60 px-4 py-2.5 text-[13px] text-muted">
-      <Lock className="size-4 shrink-0 text-faint" /> {msg}
+    <div role="status" className="mb-4 flex items-start gap-3 rounded-xl border border-info/25 bg-info-soft px-4 py-3 text-[13px] leading-relaxed text-muted sm:mb-6">
+      <Lock className="mt-0.5 size-4 shrink-0 text-info" />
+      <span className="min-w-0">{msg}</span>
     </div>
   );
 }

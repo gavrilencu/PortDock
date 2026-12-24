@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CalendarClock, Database as DatabaseIcon, DatabaseBackup, Download, FlaskConical, Globe, LayoutGrid, Play, Plus, RotateCw, Save, ScrollText, Settings2, Square, SquareTerminal, TerminalSquare, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
-import type { Backup, BackupRunsResponse, DatabaseDetail } from "../lib/types";
+import type { Backup, BackupRunsResponse, DatabaseDetail, Server } from "../lib/types";
 import { Badge, Button, Card, CopyButton, CopyField, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, Select, StatusBadge, Switch, Table, Tabs, useConfirm } from "../components/ui";
 import { ContainerLogs } from "../components/ContainerTable";
 import { DNSBadge } from "../components/Domains";
@@ -15,6 +15,7 @@ import { SQLConsole } from "../components/sqlconsole";
 import { intlLocale, t, tk, tMaybe, tx } from "../lib/i18n";
 import { PointInTimeRecovery } from "../components/pitr";
 import { Replicas } from "../components/replicas";
+import { PrivateAccess } from "../components/overlay";
 
 type Tab = "overview" | "metrics" | "query" | "backups" | "logs" | "terminal" | "settings";
 
@@ -31,6 +32,7 @@ export function DatabasePage() {
   const tab = (params.get("tab") as Tab) || "overview";
   const qc = useQueryClient();
   const { data, isLoading, error } = useQuery({ queryKey: ["database", id], queryFn: () => api.get<DatabaseDetail>(`/databases/${id}`) });
+  const onCluster = useOnCluster(data?.server_id);
   const action = useMutation({
     mutationFn: (a: string) => api.post(`/databases/${id}/${a}`),
     onSuccess: (_, a) => {
@@ -92,7 +94,10 @@ export function DatabasePage() {
       />
       {tab === "overview" && (
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card title={t("Internal connection")} description={t("From applications on the same server (Docker network), use host {host}.", { host: db.hostname })}>
+          <Card
+            title={t("Internal connection")}
+            description={onCluster ? t("From applications in the same namespace of the cluster, use host {host}.", { host: db.hostname }) : t("From applications on the same server (Docker network), use host {host}.", { host: db.hostname })}
+          >
             <div className="space-y-4 p-5">
               <CopyField label={t("Connection URL")} value={db.internal_url} secret />
               <div className="grid gap-4 sm:grid-cols-2">
@@ -105,7 +110,8 @@ export function DatabasePage() {
             </div>
           </Card>
           <PublicAccess db={db} />
-          {db.engine === "postgres" && <Replicas db={db} />}
+          <PrivateAccess db={db} />
+          {db.engine === "postgres" && !onCluster && <Replicas db={db} />}
         </div>
       )}
       {tab === "metrics" && <MetricsPanel scope="database" id={db.id} />}
@@ -264,8 +270,15 @@ const runStatus: Record<string, { status: string; label: string }> = {
   failed: { status: "failed", label: tk("Failed") },
 };
 
+/** Whether the server serverId is a Kubernetes cluster. */
+function useOnCluster(serverId?: number) {
+  const servers = useQuery({ queryKey: ["servers"], queryFn: () => api.get<Server[]>("/servers") });
+  return servers.data?.find((s) => s.id === serverId)?.kind === "kubernetes";
+}
+
 function Backups({ db }: { db: DatabaseDetail }) {
   const qc = useQueryClient();
+  const onCluster = useOnCluster(db.server_id);
   const confirm = useConfirm();
   const backups = useQuery({ queryKey: ["backups", db.id], queryFn: () => api.get<Backup[]>(`/databases/${db.id}/backups`) });
   const runs = useQuery({
@@ -501,7 +514,7 @@ function Backups({ db }: { db: DatabaseDetail }) {
           </div>
         )}
       </Card>
-      {db.engine === "postgres" && <PointInTimeRecovery db={db} />}
+      {db.engine === "postgres" && !onCluster && <PointInTimeRecovery db={db} />}
       <Modal
         open={!!edit}
         onClose={() => setEdit(null)}

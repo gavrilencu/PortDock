@@ -93,7 +93,7 @@ createRoot(document.getElementById("root")!).render(
       <LocaleRoot>
         <ConfirmProvider>
           <RouterProvider router={router} />
-          <Toaster theme="system" position="bottom-right" richColors closeButton />
+          <Toaster theme="system" position="bottom-right" richColors closeButton mobileOffset={{ bottom: 76 }} />
         </ConfirmProvider>
       </LocaleRoot>
     </QueryClientProvider>

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/portdock/portdock/internal/executor"
+	"github.com/portdock/portdock/internal/kube"
 	"github.com/portdock/portdock/internal/netcfg"
 	"github.com/portdock/portdock/internal/notify"
 	"github.com/portdock/portdock/internal/store"
@@ -147,6 +148,18 @@ func (e *Engine) trivyImage(ctx context.Context) string {
 	return DefaultTrivyImage
 }
 
+// trivyArgs are the arguments of a Trivy scan of an image (without the image).
+func trivyArgs(ignoreUnfixed bool, net netcfg.Config) []string {
+	args := []string{"image", "--quiet", "--format", "json", "--scanners", "vuln", "--timeout", "15m"}
+	if ignoreUnfixed {
+		args = append(args, "--ignore-unfixed")
+	}
+	if net.TrivyDB != "" {
+		args = append(args, "--db-repository", net.TrivyDB)
+	}
+	return args
+}
+
 func trivyCmd(scanner, image string, ignoreUnfixed bool, net netcfg.Config) string {
 	args := "image --quiet --format json --scanners vuln --timeout 15m"
 	if ignoreUnfixed {
@@ -198,7 +211,10 @@ func (e *Engine) runScans(ctx context.Context, x executor.Executor, app store.Ap
 			}
 			log.Printf("Scanning %s with %s…", label, scanner)
 		}
-		out, err := executor.Output(ctx, x, trivyCmd(scanner, s.Image, app.ScanIgnoreUnfixed, e.Network(ctx)))
+		out, inPod, err := podOutput(ctx, x, kube.BuildTrivy, append(append([]string{"trivy"}, trivyArgs(app.ScanIgnoreUnfixed, e.Network(ctx))...), s.Image)...)
+		if !inPod {
+			out, err = executor.Output(ctx, x, trivyCmd(scanner, s.Image, app.ScanIgnoreUnfixed, e.Network(ctx)))
+		}
 		<-e.scanSlots
 		var fs []Finding
 		if err == nil {

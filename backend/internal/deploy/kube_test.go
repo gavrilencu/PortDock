@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -39,7 +40,9 @@ type fakeKube struct {
 
 var kubeKinds = map[string]string{
 	"deployment": "Deployment", "service": "Service", "secret": "Secret", "ingress": "Ingress",
-	"persistentvolumeclaim": "PersistentVolumeClaim", "job": "Job",
+	"persistentvolumeclaim": "PersistentVolumeClaim", "job": "Job", "statefulset": "StatefulSet",
+	"configmap": "ConfigMap", "horizontalpodautoscaler": "HorizontalPodAutoscaler", "middlewares.traefik.io": "Middleware",
+	"pod": "Pod",
 }
 
 func labelsOf(o map[string]any) map[string]string {
@@ -176,10 +179,12 @@ func (f *fakeKube) run(ctx context.Context, in io.Reader, out, errw io.Writer, a
 		f.failRollout, f.noAnswer = false, false // the previous pods are back
 		return nil
 	case args[0] == "scale":
-		name := strings.TrimPrefix(args[1], "deployment/")
+		kind, name, _ := strings.Cut(args[1], "/")
 		var n float64
 		_, _ = fmt.Sscanf(args[2], "--replicas=%g", &n)
-		f.objects["Deployment/"+name]["spec"].(map[string]any)["replicas"] = n
+		if o := f.objects[kubeKinds[kind]+"/"+name]; o != nil {
+			o["spec"].(map[string]any)["replicas"] = n
+		}
 		return nil
 	case args[0] == "delete" && sel != "":
 		for _, kind := range strings.Split(args[1], ",") {
@@ -201,6 +206,19 @@ func (f *fakeKube) run(ctx context.Context, in io.Reader, out, errw io.Writer, a
 		return write(strings.Join(ids, "\n"))
 	case args[0] == "get" && args[1] == "pods":
 		return write(map[string]any{"items": f.pods(sel)})
+	case args[0] == "get" && args[1] == "pod" && len(args) > 2 && !strings.HasPrefix(args[2], "-"):
+		// A pod applied as such (a build pod): running, every container ready.
+		o, ok := f.objects["Pod/"+args[2]]
+		if !ok {
+			return notFound("pod " + args[2])
+		}
+		spec, _ := o["spec"].(map[string]any)
+		containers, _ := spec["containers"].([]any)
+		var statuses []any
+		for _, c := range containers {
+			statuses = append(statuses, map[string]any{"name": c.(map[string]any)["name"], "ready": true, "state": map[string]any{"running": map[string]any{}}})
+		}
+		return write(map[string]any{"metadata": o["metadata"], "spec": spec, "status": map[string]any{"phase": "Running", "containerStatuses": statuses}})
 	case args[0] == "get" && args[1] == "job":
 		return write(`{"status":{"succeeded":1}}`)
 	case args[0] == "get" && args[1] == "events":
@@ -567,8 +585,8 @@ func TestKubeFailedFirstDeploymentIsRemoved(t *testing.T) {
 	}
 }
 
-// Access protection is not enforced on Kubernetes: such an application must
-// not be published at all.
+// A protection the ingress controller cannot enforce (single sign-on with
+// ingress-nginx) keeps the application unpublished.
 func TestKubeProtectedApplicationIsNotPublished(t *testing.T) {
 	f := newKubeFixture(t)
 	ctx := context.Background()
@@ -585,7 +603,7 @@ func TestKubeProtectedApplicationIsNotPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := store.ByID[store.Application](ctx, f.e.db, "applications", a.ID)
-	if err := f.e.ApplyRoutes(ctx, app); err == nil || !strings.Contains(err.Error(), "protection") {
+	if err := f.e.ApplyRoutes(ctx, app); err == nil || !strings.Contains(err.Error(), "Traefik") {
 		t.Fatalf("ApplyRoutes = %v", err)
 	}
 	if f.k.object("Ingress/"+name) != nil {
@@ -594,13 +612,8 @@ func TestKubeProtectedApplicationIsNotPublished(t *testing.T) {
 	// And a deployment refuses before changing anything.
 	applies := f.k.called("apply")
 	d := f.deploy(app, Options{})
-	if d.Status != "failed" || !strings.Contains(d.Logs, "protection") || f.k.called("apply") != applies {
+	if d.Status != "failed" || !strings.Contains(d.Logs, "Traefik") || f.k.called("apply") != applies {
 		t.Fatalf("deployment %s (%d applies, was %d):\n%s", d.Status, f.k.called("apply"), applies, d.Logs)
-	}
-	// An allow list alone counts too.
-	_ = f.e.db.SaveProtection(ctx, store.AppProtection{ApplicationID: a.ID, IPAllow: "10.0.0.0/8"})
-	if protected, _ := f.e.kubeProtected(ctx, app); !protected {
-		t.Fatal("an allow list is protection")
 	}
 }
 
@@ -728,11 +741,8 @@ func TestKubeRefusals(t *testing.T) {
 		t.Fatalf("a Git application without a registry: %s\n%s", d.Status, d.Logs)
 	}
 	compose := f.app(store.Application{Name: "stack", SourceType: "git", BuildPack: "compose", GitRepository: "https://git.corp/team/stack.git", GitBranch: "main"})
-	if d := f.deploy(compose, Options{}); d.Status != "failed" || !strings.Contains(d.Logs, "Docker Compose") {
-		t.Fatalf("a compose application: %s\n%s", d.Status, d.Logs)
-	}
-	if d := f.deploy(f.app(nginxApp()), Options{PRNumber: 7, Branch: "feature"}); d.Status != "failed" || !strings.Contains(d.Logs, "previews") {
-		t.Fatalf("a preview: %s\n%s", d.Status, d.Logs)
+	if d := f.deploy(compose, Options{PRNumber: 7, Branch: "feature"}); d.Status != "failed" || !strings.Contains(d.Logs, "previews of Docker Compose") {
+		t.Fatalf("a preview of a compose application: %s\n%s", d.Status, d.Logs)
 	}
 	hostPath := f.app(nginxApp())
 	v := store.AppVolume{ApplicationID: hostPath.ID, Name: "etc", MountPath: "/host", HostPath: "/etc", CreatedAt: store.Now()}
@@ -744,13 +754,13 @@ func TestKubeRefusals(t *testing.T) {
 		t.Fatalf("nothing may be applied for a refused deployment: %d applies", n)
 	}
 
-	// A database on a cluster: refused by the executor, nothing runs anywhere.
-	db := store.Database{UUID: secrets.RandomToken(8), Name: "pg", Engine: "postgres", Image: "postgres:17", ServerID: f.srv.ID,
+	// A database on a cluster cannot join the private network of the Docker servers.
+	db := store.Database{UUID: secrets.RandomToken(8), Name: "pg", Engine: "postgres", Image: "postgres:17", ServerID: f.srv.ID, OverlayPort: 15432,
 		EnvironmentID: f.env.ID, Username: "app", DatabaseName: "app", Password: f.e.box.Encrypt("x"), CreatedAt: store.Now()}
 	if _, err := store.Insert(ctx, f.e.db, "databases", &db); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.e.StartDatabase(ctx, db, true); err == nil || !strings.Contains(err.Error(), "Kubernetes") {
+	if err := f.e.StartDatabase(ctx, db, true); err == nil || !strings.Contains(err.Error(), "private network") {
 		t.Fatalf("StartDatabase = %v", err)
 	}
 }
@@ -819,7 +829,7 @@ func TestClusterRegistryFallback(t *testing.T) {
 		{"git, no registry", store.Application{SourceType: "git", BuildPack: "dockerfile"}, srv, 7},
 		{"git, own registry", store.Application{SourceType: "git", BuildPack: "dockerfile", RegistryID: 3}, srv, 0},
 		{"prebuilt image", store.Application{SourceType: "image", BuildPack: "image"}, srv, 0},
-		{"compose", store.Application{SourceType: "git", BuildPack: "compose"}, srv, 0},
+		{"compose", store.Application{SourceType: "git", BuildPack: "compose"}, srv, 7},
 		{"cluster without registry", store.Application{SourceType: "git", BuildPack: "dockerfile"}, store.Server{Kind: store.KindKubernetes}, 0},
 		{"Docker server", store.Application{SourceType: "git", BuildPack: "dockerfile"}, store.Server{Kind: "docker", KubeRegistryID: 7}, 0},
 	} {
@@ -828,8 +838,7 @@ func TestClusterRegistryFallback(t *testing.T) {
 		}
 	}
 
-	// In a deployment, the registry check passes with the cluster's registry:
-	// what stops this one is the missing Docker server to build on.
+	// In a deployment, the registry check passes with the cluster's registry.
 	f := newKubeFixture(t)
 	reg := store.Registry{Name: "cluster registry", Kind: "generic", Host: "registry.corp", CreatedAt: store.Now()}
 	if _, err := store.Insert(context.Background(), f.e.db, "registries", &reg); err != nil {
@@ -840,8 +849,21 @@ func TestClusterRegistryFallback(t *testing.T) {
 	}
 	git := f.app(store.Application{Name: "api", SourceType: "git", BuildPack: "dockerfile", GitRepository: "https://git.corp/team/api.git", GitBranch: "main", Port: 3000})
 	d := f.deploy(git, Options{})
-	if d.Status != "failed" || strings.Contains(d.Logs, "container registry") || !strings.Contains(d.Logs, "no Docker server to build the image on") {
+	// Without a Docker server, the image is built by a pod of the cluster and
+	// pushed to the registry of the cluster.
+	if d.Status != "success" || strings.Contains(d.Logs, "container registry") || !strings.Contains(d.Logs, "Building in the cluster") {
 		t.Fatalf("a Git application on a cluster with a registry: %s\n%s", d.Status, d.Logs)
+	}
+	pod := kube.AppName(git.UUID) + "-build-" + strconv.FormatInt(d.ID, 10)
+	if f.k.index("apply") < 0 || f.k.called("exec "+pod+" -c buildkit -- buildctl build") != 1 {
+		t.Fatalf("BuildKit must build in the pod %s: %v", pod, f.k.calls)
+	}
+	if f.k.object("Pod/"+pod) != nil {
+		t.Fatal("the build pod must be removed")
+	}
+	img := at(t, f.k.object("Deployment/"+kube.AppName(git.UUID)), "spec", "template", "spec", "containers", 0, "image").(string)
+	if !strings.HasPrefix(img, "registry.corp/") {
+		t.Fatalf("image %s", img)
 	}
 }
 

@@ -6,17 +6,19 @@ import { t } from "../lib/i18n";
 
 function lineClass(l: string): string {
   if (l.includes("━━━")) return "text-accent font-semibold pt-2";
-  if (l.includes("❌") || /\b(error|fatal|failed|panic)\b/i.test(l)) return "text-red-400";
-  if (l.includes("⚠") || /\bwarn(ing)?\b/i.test(l)) return "text-amber-400";
-  if (l.includes("✅") || l.includes("🌐")) return "text-emerald-400";
-  if (/^\d\d:\d\d:\d\d \$ /.test(l)) return "text-sky-300/80";
-  return "text-zinc-300";
+  if (l.includes("❌") || /\b(error|fatal|failed|panic)\b/i.test(l)) return "text-danger";
+  if (l.includes("⚠") || /\bwarn(ing)?\b/i.test(l)) return "text-warning";
+  if (l.includes("✅") || l.includes("🌐")) return "text-success";
+  if (/^\d\d:\d\d:\d\d \$ /.test(l)) return "text-info/85";
+  return "text-muted";
 }
 
 // Only the last lines are rendered while a build is running; a long log is
 // shown whole on request. 20 000 DOM rows re-laid out on every line were the
 // main cost of watching a deployment.
 const WINDOW = 3000;
+
+const tool = "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-surface-3 focus-visible:ring-[3px] focus-visible:ring-[var(--ring)]";
 
 export const LogViewer = memo(function LogViewer({
   lines,
@@ -67,43 +69,44 @@ export const LogViewer = memo(function LogViewer({
     URL.revokeObjectURL(a.href);
   };
 
+  // The log is dark in both themes: the "dark" class gives everything inside it the dark tokens.
   return (
-    <div className={cn("flex flex-col overflow-hidden rounded-xl border border-border bg-log", className)}>
-      <div className="flex items-center gap-2 border-b border-white/5 px-3 py-2">
+    <div className={cn("dark flex min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-log text-fg shadow-card", className)}>
+      <div className="flex items-center gap-2 border-b border-border bg-surface/60 px-2.5 py-1.5 sm:px-3">
         {live !== undefined && (
-          <span className="flex items-center gap-1.5 text-xs text-zinc-400">
-            <StatusDot status={live ? "deploying" : "stopped"} />
+          <span className={cn("flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium ring-1 ring-inset", live ? "bg-info-soft text-info ring-info/25" : "bg-surface-2 text-subtle ring-border")}>
+            <StatusDot status={live ? "deploying" : "stopped"} className="size-1.5" />
             {live ? t("Live") : t("Ended")}
           </span>
         )}
-        <div className="ml-auto flex items-center gap-1">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />
+        <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-0.5">
+          <div className="relative mr-1 min-w-0 flex-1 sm:w-48 sm:flex-none">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t("Filter")}
-              className="h-7 w-40 rounded-md border border-white/10 bg-white/5 pl-7 pr-2 text-xs text-zinc-200 placeholder:text-zinc-500 focus:outline-none focus:border-accent"
+              className="h-8 w-full rounded-md border border-border bg-surface-2 pl-8 pr-2 text-xs text-fg placeholder:text-faint focus:border-accent focus:outline-none focus:ring-[3px] focus:ring-[var(--ring)]"
             />
           </div>
-          <button title={t("Wrap lines")} onClick={() => setWrap(!wrap)} className={cn("rounded-md p-1.5 hover:bg-white/10", wrap ? "text-zinc-200" : "text-zinc-500")}>
-            <WrapText className="size-3.5" />
+          <button type="button" title={t("Wrap lines")} aria-pressed={wrap} onClick={() => setWrap(!wrap)} className={cn(tool, wrap ? "bg-accent-soft text-accent" : "text-subtle hover:text-fg")}>
+            <WrapText className="size-4" />
           </button>
-          <button title={t("Follow")} onClick={() => setFollow(!follow)} className={cn("rounded-md p-1.5 hover:bg-white/10", follow ? "text-accent" : "text-zinc-500")}>
-            <ArrowDownToLine className="size-3.5" />
+          <button type="button" title={t("Follow")} aria-pressed={follow} onClick={() => setFollow(!follow)} className={cn(tool, follow ? "bg-accent-soft text-accent" : "text-subtle hover:text-fg")}>
+            <ArrowDownToLine className="size-4" />
           </button>
-          <button title={t("Download")} onClick={download} className="rounded-md p-1.5 text-zinc-400 hover:bg-white/10 hover:text-zinc-200">
-            <Download className="size-3.5" />
+          <button type="button" title={t("Download")} onClick={download} className={cn(tool, "text-subtle hover:text-fg")}>
+            <Download className="size-4" />
           </button>
         </div>
       </div>
-      <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-4 py-3 font-mono text-[12.5px] leading-[1.6]">
+      <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto px-3 py-3 font-mono text-xs leading-[1.65] sm:px-4 sm:text-[12.5px]">
         {shown.length === 0 ? (
-          <div className="text-zinc-500">{emptyText}</div>
+          <div className="text-faint">{emptyText}</div>
         ) : (
           <>
             {hidden > 0 && (
-              <button type="button" onClick={() => setAll(true)} className="mb-2 rounded-md border border-white/10 bg-white/5 px-2 py-1 text-xs text-zinc-300 hover:bg-white/10">
+              <button type="button" onClick={() => setAll(true)} className="mb-2 flex h-8 items-center rounded-md border border-border bg-surface-2 px-3 font-sans text-xs text-muted hover:bg-surface-3 hover:text-fg">
                 {t("Show the {n} earlier lines", { n: hidden })}
               </button>
             )}

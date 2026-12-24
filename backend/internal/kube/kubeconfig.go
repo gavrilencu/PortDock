@@ -201,6 +201,15 @@ func InCluster() bool {
 // serviceAccountDir is where Kubernetes mounts the credentials of a pod.
 var serviceAccountDir = "/var/run/secrets/kubernetes.io/serviceaccount"
 
+// OwnNamespace is the namespace of the pod PortDock runs in ("portdock", the
+// namespace of the manifests, when it cannot be read).
+func OwnNamespace() string {
+	if b, err := os.ReadFile(serviceAccountDir + "/namespace"); err == nil && strings.TrimSpace(string(b)) != "" {
+		return strings.TrimSpace(string(b))
+	}
+	return "portdock"
+}
+
 // inClusterConfig is a kubeconfig for the service account of the pod PortDock
 // runs in. kubectl can find these credentials by itself, but not every command
 // does (`kubectl version` and `kubectl get --raw` look for a cluster on

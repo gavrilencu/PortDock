@@ -126,6 +126,14 @@ func (c *Cluster) RenewCertificate(ctx context.Context, host string) error {
 	return nil
 }
 
+// MiddlewareKind is the resource of Traefik's middlewares.
+const MiddlewareKind = "middlewares.traefik.io"
+
+// Middleware renders a Traefik middleware of the namespace.
+func Middleware(name string, labels map[string]string, spec Object) Object {
+	return Object{"apiVersion": "traefik.io/v1alpha1", "kind": "Middleware", "metadata": meta(name, labels), "spec": spec}
+}
+
 // HTTPSRedirectName is the Traefik middleware of a namespace that sends HTTP
 // requests to HTTPS.
 const HTTPSRedirectName = "pd-https-redirect"
@@ -133,12 +141,7 @@ const HTTPSRedirectName = "pd-https-redirect"
 // EnsureHTTPSRedirect creates the namespace's Traefik middleware that sends
 // HTTP requests to HTTPS, and returns how an Ingress refers to it.
 func (c *Cluster) EnsureHTTPSRedirect(ctx context.Context) (string, error) {
-	mw := Object{
-		"apiVersion": "traefik.io/v1alpha1",
-		"kind":       "Middleware",
-		"metadata":   meta(HTTPSRedirectName, map[string]string{docker.LabelManaged: "true"}),
-		"spec":       Object{"redirectScheme": Object{"scheme": "https", "permanent": true}},
-	}
+	mw := Middleware(HTTPSRedirectName, map[string]string{docker.LabelManaged: "true"}, Object{"redirectScheme": Object{"scheme": "https", "permanent": true}})
 	if err := c.Apply(ctx, mw); err != nil {
 		return "", fmt.Errorf("the Traefik middleware could not be created (%v); give PortDock's service account the right on middlewares.traefik.io in this namespace, e.g. by running the Kubernetes installer again", err)
 	}

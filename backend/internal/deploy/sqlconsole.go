@@ -90,7 +90,11 @@ func (e *Engine) RunQuery(ctx context.Context, db store.Database, script string,
 	defer cancel()
 	out, errOut := &capped{n: maxQueryOutput}, &capped{n: maxQueryErrors}
 	start := time.Now()
-	runErr := x.Run(ctx, "docker exec -i "+q(db.UUID)+" sh -c "+q(cmd), executor.RunOpts{Stdin: strings.NewReader(in), Stdout: out, Stderr: errOut})
+	sx, exec, err := e.dbShell(ctx, db)
+	if err != nil {
+		return o, err
+	}
+	runErr := sx.Run(ctx, exec(true)+" sh -c "+q(cmd), executor.RunOpts{Stdin: strings.NewReader(in), Stdout: out, Stderr: errOut})
 	o.DurationMs = time.Since(start).Milliseconds()
 	o.Results = sqlconsole.Parse(db.Engine, out.b.String(), stmts)
 	o.OutputTruncated = out.over

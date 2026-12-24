@@ -85,20 +85,17 @@ func ClusterRegistry(app store.Application, srv store.Server) int64 {
 	if app.RegistryID != 0 || !srv.IsKubernetes() || srv.KubeRegistryID == 0 {
 		return 0
 	}
-	if app.SourceType == "image" || app.BuildPack == "compose" {
+	if app.SourceType == "image" {
 		return 0
 	}
 	return srv.KubeRegistryID
 }
 
 // CheckKubeApp refuses the settings an application cannot have on a
-// Kubernetes cluster yet.
+// Kubernetes cluster.
 func CheckKubeApp(app store.Application) error {
-	switch {
-	case app.BuildPack == "compose":
-		return errors.New("Docker Compose applications cannot run on a Kubernetes cluster yet: choose a Docker server")
-	case app.PreviewEnabled:
-		return errors.New("pull request previews are not available on Kubernetes yet: turn them off or choose a Docker server")
+	if app.BuildPack == "compose" && app.PreviewEnabled {
+		return errors.New("pull request previews of Docker Compose applications are not available on Kubernetes: turn them off or choose a Docker server")
 	}
 	return nil
 }
@@ -126,11 +123,20 @@ func kubeLabels(uuid, kind string) map[string]string {
 	return map[string]string{docker.LabelManaged: "true", docker.LabelKind: kind, docker.LabelResource: uuid}
 }
 
-// kubeSelector identifies the pods of an application's Deployment. Pods of its
-// jobs carry the resource label too but not this one, so the Service never
-// sends them traffic.
-func kubeSelector(uuid string) map[string]string {
-	return map[string]string{docker.LabelResource: uuid, docker.LabelPR: "0"}
+// kubeName is the name of the Deployment, Service and Ingress of an
+// application (pr 0) or of one of its pull request previews.
+func kubeName(uuid string, pr int) string {
+	if pr == 0 {
+		return kube.AppName(uuid)
+	}
+	return fmt.Sprintf("%s-pr%d", kube.AppName(uuid), pr)
+}
+
+// kubeSelector identifies the pods of an application's Deployment (pr 0) or
+// of a preview's. Pods of its jobs carry the resource label too but not this
+// one, so the Service never sends them traffic.
+func kubeSelector(uuid string, pr int) map[string]string {
+	return map[string]string{docker.LabelResource: uuid, docker.LabelPR: strconv.Itoa(pr)}
 }
 
 func withLabels(base map[string]string, kv ...string) map[string]string {
@@ -144,8 +150,8 @@ func withLabels(base map[string]string, kv ...string) map[string]string {
 	return out
 }
 
-func kubeAppLabels(uuid string) map[string]string {
-	return withLabels(kubeLabels(uuid, "application"), docker.LabelPR, "0")
+func kubeAppLabels(uuid string, pr int) map[string]string {
+	return withLabels(kubeLabels(uuid, "application"), docker.LabelPR, strconv.Itoa(pr))
 }
 
 // secretKeyRe is what Kubernetes accepts as the key of a Secret.
@@ -176,40 +182,31 @@ func kubePorts(app store.Application, routes []proxy.DomainRoute) []int {
 	return ports
 }
 
-// kubeProtected reports whether app restricts who reaches it. The proxy
-// enforces that on Docker; on Kubernetes nothing does yet, so such an
-// application gets no Ingress at all rather than an open one.
-func (e *Engine) kubeProtected(ctx context.Context, app store.Application) (bool, error) {
-	p, err := e.db.Protection(ctx, app.ID)
-	if err != nil {
-		return true, err
-	}
-	return p.Auth != "" || strings.TrimSpace(p.IPAllow) != "" || p.RateAverage > 0, nil
-}
-
-var errKubeProtection = errors.New("access protection (single sign-on, password, allowed addresses, rate limit) is not enforced on Kubernetes yet: " +
-	"the application is not published; remove the protection or deploy it on a Docker server")
-
-// kubeIngress renders the Ingress of an application (nil without domains).
-func (e *Engine) kubeIngress(ctx context.Context, c *kube.Cluster, srv store.Server, app store.Application, routes []proxy.DomainRoute, notef func(string, ...any)) (*kube.Object, error) {
+// kubeIngress renders the Ingress of an application or of a preview, with
+// what enforces its access protection before it (nil without domains). The
+// Ingress is the last object; keep names the protection objects in use.
+func (e *Engine) kubeIngress(ctx context.Context, c *kube.Cluster, srv store.Server, app store.Application, pr int, routes []proxy.DomainRoute, notef func(string, ...any)) (objects []kube.Object, keep map[string]bool, err error) {
 	if len(routes) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
-	if protected, err := e.kubeProtected(ctx, app); err != nil {
-		return nil, fmt.Errorf("load the access protection: %w", err)
-	} else if protected {
-		return nil, errKubeProtection
-	}
-	name := kube.AppName(app.UUID)
+	name, labels := kubeName(app.UUID, pr), kubeAppLabels(app.UUID, pr)
 	rs := make([]kube.Route, 0, len(routes))
 	var redirects, custom bool
 	for _, r := range routes {
 		if r.Port <= 0 {
-			return nil, fmt.Errorf("the domain %s has no port: set the port the application listens on", r.Host)
+			return nil, nil, fmt.Errorf("the domain %s has no port: set the port the application listens on", r.Host)
 		}
-		rs = append(rs, kube.Route{Host: r.Host, Path: r.Path, Service: name, Port: r.Port, TLS: r.HTTPS})
+		svc := name
+		if r.Service != "" { // a service of a compose application
+			svc = kubeComposeName(app.UUID, r.Service)
+		}
+		rs = append(rs, kube.Route{Host: r.Host, Path: r.Path, Service: svc, Port: r.Port, TLS: r.HTTPS})
 		redirects = redirects || (r.WWW != "" && r.WWW != "none")
 		custom = custom || r.Cert == "custom"
+	}
+	access, err := e.accessFor(ctx, c, srv, app, name, labels)
+	if err != nil {
+		return nil, nil, err
 	}
 	if notef != nil {
 		if redirects {
@@ -226,10 +223,21 @@ func (e *Engine) kubeIngress(ctx context.Context, c *kube.Cluster, srv store.Ser
 				}
 			}
 		}
+		for _, n := range access.notes {
+			notef("%s", n)
+		}
+		if len(access.objects) > 0 || len(access.annotations) > 0 {
+			notef("🔒 Access protection is enforced by the ingress controller.")
+		}
 	}
-	ing := kube.Ingress(name, kubeAppLabels(app.UUID), rs, kube.IngressOptions{Class: srv.KubeIngressClass, Issuer: srv.KubeClusterIssuer,
-		Middlewares: e.kubeRedirect(ctx, c, srv, rs, notef)})
-	return &ing, nil
+	var middlewares []string
+	if ref := e.kubeRedirect(ctx, c, srv, rs, notef); ref != "" {
+		middlewares = append(middlewares, ref) // first: HTTP goes to HTTPS before anything else
+	}
+	middlewares = append(middlewares, access.middlewares...)
+	ing := kube.Ingress(name, labels, rs, kube.IngressOptions{Class: srv.KubeIngressClass, Issuer: srv.KubeClusterIssuer,
+		Middlewares: middlewares, Annotations: access.annotations})
+	return append(access.objects, ing), access.keep, nil
 }
 
 // kubeRedirect sends HTTP requests to the domains of an Ingress to HTTPS when
@@ -245,13 +253,7 @@ func (e *Engine) kubeRedirect(ctx context.Context, c *kube.Cluster, srv store.Se
 			return "" // a plain HTTP domain must keep answering on HTTP
 		}
 	}
-	class := srv.KubeIngressClass
-	if class == "" {
-		if classes := c.IngressClasses(ctx); len(classes) > 0 {
-			class = classes[0] // the cluster's default
-		}
-	}
-	if !strings.Contains(class, "traefik") {
+	if e.ingressController(ctx, c, srv) != "traefik" {
 		return ""
 	}
 	ref, err := c.EnsureHTTPSRedirect(ctx)
@@ -264,41 +266,83 @@ func (e *Engine) kubeRedirect(ctx context.Context, c *kube.Cluster, srv store.Se
 	return ref
 }
 
-// kubeApplyRoutes applies the domains of a deployed application without a
-// deployment: its Services and its Ingress.
-func (e *Engine) kubeApplyRoutes(ctx context.Context, c *kube.Cluster, srv store.Server, app store.Application, routes []proxy.DomainRoute) error {
-	name := kube.AppName(app.UUID)
-	if exists, err := c.DeploymentExists(ctx, name); err != nil || !exists {
-		return err // routes are applied by the first deployment
-	}
-	ing, err := e.kubeIngress(ctx, c, srv, app, routes, nil)
-	if err != nil || ing == nil {
+// kubePublish applies the Ingress of an application or of a preview, or
+// removes it when it has no domain or one that cannot be served as asked;
+// then it removes the protection objects it no longer uses.
+func (e *Engine) kubePublish(ctx context.Context, c *kube.Cluster, srv store.Server, app store.Application, pr int, routes []proxy.DomainRoute, notef func(string, ...any)) (published bool, err error) {
+	name := kubeName(app.UUID, pr)
+	objects, keep, err := e.kubeIngress(ctx, c, srv, app, pr, routes, notef)
+	if err != nil || len(objects) == 0 {
 		// No domain left, or one that must not be served: nothing is published.
 		if derr := c.DeleteNamed(ctx, "ingress", name); derr != nil && err == nil {
 			err = derr
 		}
-		if err != nil {
-			return err
+		e.tidyAccess(ctx, c, app.UUID, pr, nil)
+		return false, err
+	}
+	if err := c.Apply(ctx, objects...); err != nil {
+		return false, err
+	}
+	e.tidyAccess(ctx, c, app.UUID, pr, keep)
+	return true, nil
+}
+
+// kubeApplyRoutes applies the domains of a deployed application without a
+// deployment: its Services and its Ingress, and those of its previews (their
+// domains carry the protection too).
+func (e *Engine) kubeApplyRoutes(ctx context.Context, c *kube.Cluster, srv store.Server, app store.Application, routes []proxy.DomainRoute) error {
+	if app.BuildPack == "compose" {
+		return e.kubeComposeApplyRoutes(ctx, c, srv, app, routes)
+	}
+	name := kube.AppName(app.UUID)
+	exists, err := c.DeploymentExists(ctx, name)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	if exists { // otherwise routes are applied by the first deployment
+		if err := c.Apply(ctx, e.kubeServices(ctx, c, app, 0, kubePorts(app, routes), nil)...); err != nil {
+			errs = append(errs, err)
+		}
+		if _, err := e.kubePublish(ctx, c, srv, app, 0, routes, nil); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	objects := e.kubeServices(ctx, c, app, kubePorts(app, routes), nil)
-	if ing != nil {
-		objects = append(objects, *ing)
+	for _, pr := range e.kubePreviews(ctx, c, app.UUID) {
+		if _, err := e.kubePublish(ctx, c, srv, app, pr, e.previewRoutes(app, srv, pr), nil); err != nil {
+			errs = append(errs, fmt.Errorf("preview #%d: %w", pr, err))
+		}
 	}
-	return c.Apply(ctx, objects...)
+	return errors.Join(errs...)
+}
+
+// kubePreviews lists the pull requests of app that have a preview deployed.
+func (e *Engine) kubePreviews(ctx context.Context, c *kube.Cluster, uuid string) []int {
+	values, err := c.LabelValues(ctx, "deployment", docker.LabelResource+"="+uuid+","+docker.LabelPR+"!=0", docker.LabelPR)
+	if err != nil {
+		return nil
+	}
+	var out []int
+	for _, v := range values {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	sort.Ints(out)
+	return out
 }
 
 // kubeServices renders the Services of an application: pd-<uuid>, and one
 // named after the application when no other resource of the namespace
-// answers to that name.
-func (e *Engine) kubeServices(ctx context.Context, c *kube.Cluster, app store.Application, ports []int, notef func(string, ...any)) []kube.Object {
+// answers to that name. A preview has only its own (pd-<uuid>-pr<N>).
+func (e *Engine) kubeServices(ctx context.Context, c *kube.Cluster, app store.Application, pr int, ports []int, notef func(string, ...any)) []kube.Object {
 	if len(ports) == 0 {
 		return nil
 	}
-	name, labels, sel := kube.AppName(app.UUID), kubeAppLabels(app.UUID), kubeSelector(app.UUID)
+	name, labels, sel := kubeName(app.UUID, pr), kubeAppLabels(app.UUID, pr), kubeSelector(app.UUID, pr)
 	objects := []kube.Object{kube.Service(name, labels, sel, ports)}
 	alias := proxy.SafeName(app.Name)
-	if alias == name || !serviceNameRe.MatchString(alias) {
+	if pr != 0 || alias == name || !serviceNameRe.MatchString(alias) {
 		return objects
 	}
 	owner, exists, err := c.Label(ctx, "service", alias, docker.LabelResource)
@@ -314,18 +358,22 @@ func (e *Engine) kubeServices(ctx context.Context, c *kube.Cluster, app store.Ap
 	return objects
 }
 
-// kubeDeploy rolls image out as the new version of the application on c.
+// kubeDeploy rolls image out as the new version of the application on c, or
+// of the preview of a pull request (its own Deployment, Service and Ingress,
+// with one pod and its own volumes).
 func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server, image string, pullAlways bool) error {
 	app, d, e, log := j.app, j.d, j.e, j.log
-	name := kube.AppName(app.UUID)
-	labels := kubeAppLabels(app.UUID)
+	pr := d.PRNumber
+	name := kubeName(app.UUID, pr)
+	labels := kubeAppLabels(app.UUID, pr)
 
-	if protected, err := e.kubeProtected(ctx, app); err != nil {
-		return fmt.Errorf("load the access protection: %w", err)
-	} else if protected && len(j.routes) > 0 {
-		return errKubeProtection
+	// A protection the ingress controller cannot enforce fails before anything changes.
+	if len(j.routes) > 0 {
+		if _, err := e.accessFor(ctx, c, srv, app, name, labels); err != nil {
+			return err
+		}
 	}
-	if app.CanaryPercent > 0 {
+	if app.CanaryPercent > 0 && pr == 0 {
 		log.Printf("ℹ Canary deployments are not available on Kubernetes yet: pods are replaced one by one, each only once the new one is ready.")
 	}
 	if strings.TrimSpace(app.PortsMapping) != "" {
@@ -335,10 +383,14 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 		log.Printf("⚠ Custom Docker options and labels do not apply on Kubernetes and are ignored.")
 	}
 
+	replicas := max(app.Replicas, 1)
+	if pr > 0 {
+		replicas = 1
+	}
 	w := kube.Workload{
-		Name: name, Selector: kubeSelector(app.UUID), Labels: labels,
+		Name: name, Selector: kubeSelector(app.UUID, pr), Labels: labels,
 		PodLabels: map[string]string{docker.LabelDeployment: d.UUID},
-		Image:     image, PullAlways: pullAlways, Replicas: max(app.Replicas, 1),
+		Image:     image, PullAlways: pullAlways, Replicas: replicas,
 		Ports: kubePorts(app, j.routes), HealthPath: app.HealthCheckPath, StartupSeconds: max(app.HealthCheckTimeout, 10),
 	}
 	var err error
@@ -347,6 +399,15 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 	}
 	if w.Memory, err = kube.MemoryQuantity(app.MemoryLimit); err != nil {
 		return err
+	}
+	var scale *autoscale
+	if pr == 0 {
+		scale = kubeAutoscale(app)
+	}
+	if scale != nil {
+		if err := j.prepareAutoscale(ctx, c, &w, *scale); err != nil {
+			return err
+		}
 	}
 	switch {
 	case app.StartCommand == "" || app.BuildPack == "nixpacks":
@@ -369,7 +430,7 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 		}
 		env[k] = v
 	}
-	w.EnvSecret = fmt.Sprintf("%s-%d", kube.EnvSecretName(app.UUID), d.ID)
+	w.EnvSecret = fmt.Sprintf("%s-env-%d", name, d.ID)
 	first := []kube.Object{kube.Secret(w.EnvSecret, withLabels(labels, labelEnv, "true"), env)}
 
 	// Registry credentials, for the cluster to pull the image.
@@ -385,7 +446,8 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 		}
 	}
 
-	// Persistent storage: claims are created once and then left alone.
+	// Persistent storage: claims are created once and then left alone. A
+	// preview has volumes of its own, removed with it.
 	vols, err := e.db.Volumes(ctx, app.ID)
 	if err != nil {
 		return fmt.Errorf("load volumes: %w", err)
@@ -405,16 +467,24 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 		}
 		for _, v := range vols {
 			if v.HostPath != "" {
+				if pr > 0 {
+					continue // as on Docker, previews never mount directories of the server
+				}
 				return fmt.Errorf("volume %s mounts a directory of the server, which a Kubernetes cluster does not have: use a volume without a server path", v.Name)
 			}
 			claim := kube.ClaimName(app.UUID, v.Name)
+			if pr > 0 {
+				claim = fmt.Sprintf("%s-pr%d", claim, pr)
+			}
 			if !have[claim] {
-				first = append(first, kube.Claim(claim, withLabels(kubeLabels(app.UUID, "application"), docker.LabelVolume, v.Name), size, srv.KubeStorageClass))
+				first = append(first, kube.Claim(claim, withLabels(kubeLabels(app.UUID, "application"), docker.LabelVolume, v.Name, docker.LabelPR, strconv.Itoa(pr)), size, srv.KubeStorageClass))
 				log.Printf("Creating volume %s (%s).", v.Name, size)
 			}
 			w.Mounts = append(w.Mounts, kube.Mount{Claim: claim, Path: v.MountPath, ReadOnly: v.ReadOnly})
 		}
-		log.Printf("Persistent storage: %d volume(s). The previous version stops before the new one starts, because they cannot share a volume across nodes.", len(vols))
+		if len(w.Mounts) > 0 {
+			log.Printf("Persistent storage: %d volume(s). The previous version stops before the new one starts, because they cannot share a volume across nodes.", len(w.Mounts))
+		}
 	}
 	if err := c.Apply(ctx, first...); err != nil {
 		return fmt.Errorf("prepare the cluster: %w", err)
@@ -434,6 +504,7 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 		pre := w
 		pre.Labels, pre.PodLabels = kubeLabels(app.UUID, "job"), nil
 		pre.Command, pre.Args, pre.Mounts = []string{"sh", "-c", app.PreDeployCommand}, nil, nil
+		pre.CPURequest = ""
 		if err := c.RunJob(ctx, kube.Job(fmt.Sprintf("%s-pre-%d", name, d.ID), pre, 30*time.Minute), 30*time.Minute, log); err != nil {
 			return fmt.Errorf("pre-deploy command failed: %w", err)
 		}
@@ -444,7 +515,7 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 	if err != nil {
 		return err
 	}
-	objects := append([]kube.Object{kube.Deployment(w)}, e.kubeServices(ctx, c, app, w.Ports, log.Printf)...)
+	objects := append([]kube.Object{kube.Deployment(w)}, e.kubeServices(ctx, c, app, pr, w.Ports, log.Printf)...)
 	if err := c.Apply(ctx, objects...); err != nil {
 		return fmt.Errorf("apply the deployment: %w", err)
 	}
@@ -487,17 +558,15 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 
 	// The new version serves: what follows finishes even if the deployment is cancelled.
 	ctx = context.WithoutCancel(ctx)
-	ing, err := e.kubeIngress(ctx, c, srv, app, j.routes, log.Printf)
+	published, err := e.kubePublish(ctx, c, srv, app, pr, j.routes, log.Printf)
 	if err != nil {
-		return err
+		return fmt.Errorf("update routing: %w", err)
 	}
-	if ing != nil {
-		if err := c.Apply(ctx, *ing); err != nil {
-			return fmt.Errorf("update routing: %w", err)
-		}
+	if published {
 		log.Printf("Routing %d domain(s) to the new version.", len(j.routes))
-	} else if err := c.DeleteNamed(ctx, "ingress", name); err != nil {
-		log.Printf("⚠ Could not remove the previous routing: %v", err)
+	}
+	if pr == 0 {
+		j.applyAutoscale(ctx, c, scale)
 	}
 	j.kubeTidy(ctx, c, w.EnvSecret)
 
@@ -513,6 +582,67 @@ func (j *job) kubeDeploy(ctx context.Context, c *kube.Cluster, srv store.Server,
 	return nil
 }
 
+// autoscale is the range of pods a cluster keeps an application in.
+type autoscale struct{ min, max, cpu int }
+
+// kubeAutoscale returns the autoscaling of app (nil when it has a fixed number of pods).
+func kubeAutoscale(app store.Application) *autoscale {
+	lo := max(app.Replicas, 1)
+	if app.AutoscaleMax <= lo {
+		return nil
+	}
+	cpu := app.AutoscaleCPU
+	if cpu <= 0 {
+		cpu = 70
+	}
+	return &autoscale{min: lo, max: app.AutoscaleMax, cpu: cpu}
+}
+
+// defaultCPURequest is what each pod of an autoscaled application without a
+// CPU limit asks for: the autoscaler measures CPU use as a share of it.
+const defaultCPURequest = "100m"
+
+// prepareAutoscale sets what the pods of an autoscaled application need: a
+// CPU request to measure against, and the number of pods the autoscaler
+// chose, so a deployment does not reset it.
+func (j *job) prepareAutoscale(ctx context.Context, c *kube.Cluster, w *kube.Workload, s autoscale) error {
+	if w.CPU == "" {
+		w.CPURequest = defaultCPURequest
+	}
+	current, err := c.Replicas(ctx, w.Name)
+	if err != nil {
+		return fmt.Errorf("read the number of pods: %w", err)
+	}
+	if current > 0 {
+		w.Replicas = min(max(current, s.min), s.max)
+	}
+	return nil
+}
+
+// applyAutoscale creates, updates or removes the autoscaler of the deployed
+// application.
+func (j *job) applyAutoscale(ctx context.Context, c *kube.Cluster, s *autoscale) {
+	name, log := kube.AppName(j.app.UUID), j.log
+	if s == nil {
+		if err := c.DeleteNamed(ctx, "horizontalpodautoscaler", name); err != nil && !kube.IsForbidden(err) {
+			log.Printf("⚠ Could not remove the autoscaler: %v", err)
+		}
+		return
+	}
+	if err := c.Apply(ctx, kube.Autoscaler(name, kubeAppLabels(j.app.UUID, 0), s.min, s.max, s.cpu)); err != nil {
+		log.Printf("⚠ Autoscaling is not set up: %v", err)
+		return
+	}
+	request := "the CPU limit"
+	if strings.TrimSpace(j.app.CPULimit) == "" {
+		request = defaultCPURequest + " (no CPU limit set)"
+	}
+	log.Printf("Autoscaling: %d to %d pods, adding pods while they use more than %d%% of %s on average.", s.min, s.max, s.cpu, request)
+	if !c.HasResource(ctx, "pods.metrics.k8s.io") {
+		log.Printf("⚠ The cluster has no metrics API (metrics-server): the autoscaler cannot measure CPU and keeps %s.", plural(s.min, "pod"))
+	}
+}
+
 // DefaultKubeVolumeSize is the size of an application volume on a cluster
 // that does not set one.
 const DefaultKubeVolumeSize = "5Gi"
@@ -521,11 +651,14 @@ const DefaultKubeVolumeSize = "5Gi"
 // other than the current and the previous one, and a Service named after a
 // name the application no longer has.
 func (j *job) kubeTidy(ctx context.Context, c *kube.Cluster, current string) {
-	uuid := j.app.UUID
-	if names, err := c.Names(ctx, "secret", docker.LabelResource+"="+uuid+","+labelEnv+"=true"); err == nil {
+	uuid, pr := j.app.UUID, strconv.Itoa(j.d.PRNumber)
+	if names, err := c.Names(ctx, "secret", docker.LabelResource+"="+uuid+","+docker.LabelPR+"="+pr+","+labelEnv+"=true"); err == nil {
 		for _, n := range staleEnvSecrets(names, current) {
 			_ = c.DeleteNamed(ctx, "secret", n)
 		}
+	}
+	if j.d.PRNumber != 0 {
+		return
 	}
 	alias := proxy.SafeName(j.app.Name)
 	if names, err := c.Names(ctx, "service", docker.LabelResource+"="+uuid+","+labelAlias+"=true"); err == nil {
@@ -583,6 +716,9 @@ func (j *job) recordKubeVersion(ctx context.Context, c *kube.Cluster, image stri
 // kubeAppAction starts (scales up), stops (scales to zero) or restarts the
 // pods of an application. It reports whether the application is deployed.
 func (e *Engine) kubeAppAction(ctx context.Context, c *kube.Cluster, app store.Application, action string) (bool, error) {
+	if app.BuildPack == "compose" {
+		return e.kubeComposeAction(ctx, c, app, action)
+	}
 	name := kube.AppName(app.UUID)
 	exists, err := c.DeploymentExists(ctx, name)
 	if err != nil || !exists {
@@ -610,7 +746,32 @@ func (e *Engine) kubeAppAction(ctx context.Context, c *kube.Cluster, app store.A
 
 // kubeRemoveApp deletes everything of an application but its volumes.
 func kubeRemoveApp(ctx context.Context, c *kube.Cluster, uuid string) error {
-	return c.Delete(ctx, []string{"ingress", "service", "deployment", "job", "secret"}, docker.LabelResource+"="+uuid)
+	if err := c.Delete(ctx, []string{"ingress", "service", "deployment", "job", "secret", "configmap", "pod"}, docker.LabelResource+"="+uuid); err != nil {
+		return err
+	}
+	// Kinds older installations may not be allowed to touch: nothing of them to remove.
+	for _, kind := range []string{"horizontalpodautoscaler", kube.MiddlewareKind} {
+		if err := c.Delete(ctx, []string{kind}, docker.LabelResource+"="+uuid); err != nil && !kube.IsForbidden(err) && !strings.Contains(err.Error(), "the server doesn't have a resource type") {
+			return err
+		}
+	}
+	return nil
+}
+
+// kubeRemovePreview deletes the preview of a pull request: its Deployment,
+// Service, Ingress, protection, variables and volumes.
+func kubeRemovePreview(ctx context.Context, c *kube.Cluster, uuid string, pr int) error {
+	if pr <= 0 {
+		return errors.New("not a preview")
+	}
+	sel := docker.LabelResource + "=" + uuid + "," + docker.LabelPR + "=" + strconv.Itoa(pr)
+	if err := c.Delete(ctx, []string{"ingress", "service", "deployment", "secret"}, sel); err != nil {
+		return err
+	}
+	if err := c.Delete(ctx, []string{kube.MiddlewareKind}, sel); err != nil && !kube.IsForbidden(err) && !strings.Contains(err.Error(), "the server doesn't have a resource type") {
+		return err
+	}
+	return c.Delete(ctx, []string{"persistentvolumeclaim"}, sel)
 }
 
 // kubeRemoveVolumes deletes the volumes of an application matching the extra
@@ -624,6 +785,21 @@ func kubeRemoveVolumes(ctx context.Context, c *kube.Cluster, uuid string, filter
 // image, variables and volumes as the version that is deployed.
 func (e *Engine) kubeJob(ctx context.Context, c *kube.Cluster, j store.AppJob, app store.Application, run store.JobRun, timeout time.Duration, out io.Writer) error {
 	name := kube.AppName(app.UUID)
+	if app.BuildPack == "compose" {
+		// In a pod like those of the service of the job (the main service by default).
+		service := j.Service
+		if service == "" {
+			service = app.ComposeService
+		}
+		if service == "" {
+			st, err := e.kubeComposeState(ctx, c, app.UUID)
+			if err != nil || st == nil {
+				return errors.New("the application is not deployed on the cluster")
+			}
+			service = st.Main
+		}
+		name = kubeComposeName(app.UUID, service)
+	}
 	tmpl, err := c.Template(ctx, name)
 	if err != nil {
 		return fmt.Errorf("the application is not deployed on the cluster: %w", err)

@@ -15,8 +15,6 @@ export const ro: Record<string, string> = {
     "Cu token sau certificat inclus în fișier (cel mai bine, un service account). Fișierele furnizorilor de cloud care rulează un program pentru autentificare sunt refuzate. Se păstrează criptat.",
   "Optional: apps get <name>.<domain> automatically. Point *.domain to the cluster's ingress.":
     "Opțional: aplicațiile primesc automat <name>.<domain>. Direcționează *.domain către ingress-ul clusterului.",
-  "Images are built on a Docker server and pushed to the application's registry, where the cluster pulls them. Databases, one-click services and Docker Compose applications stay on Docker servers.":
-    "Imaginile sunt construite pe un server Docker și urcate în registry-ul aplicației, de unde le ia clusterul. Bazele de date, serviciile cu un click și aplicațiile Docker Compose rămân pe servere Docker.",
   "Ingress class": "Clasă de ingress",
   "Empty: the cluster's default (nginx, traefik…).": "Gol: cea implicită a clusterului (nginx, traefik…).",
   "Certificate issuer": "Emitent de certificate",
@@ -76,8 +74,6 @@ export const ru: Record<string, string> = {
     "Со встроенным токеном или сертификатом (лучше всего — сервисный аккаунт). Файлы облачных провайдеров, запускающие программу для входа, отклоняются. Хранится в зашифрованном виде.",
   "Optional: apps get <name>.<domain> automatically. Point *.domain to the cluster's ingress.":
     "Необязательно: приложения автоматически получают <name>.<domain>. Направьте *.domain на ingress кластера.",
-  "Images are built on a Docker server and pushed to the application's registry, where the cluster pulls them. Databases, one-click services and Docker Compose applications stay on Docker servers.":
-    "Образы собираются на сервере Docker и отправляются в реестр приложения, откуда их загружает кластер. Базы данных, сервисы в один клик и приложения Docker Compose остаются на серверах Docker.",
   "Ingress class": "Класс ingress",
   "Empty: the cluster's default (nginx, traefik…).": "Пусто: класс кластера по умолчанию (nginx, traefik…).",
   "Certificate issuer": "Издатель сертификатов",

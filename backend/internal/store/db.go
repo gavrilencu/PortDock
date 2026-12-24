@@ -220,6 +220,9 @@ var migrations = []string{
 	`ALTER TABLE servers ADD COLUMN kube_storage_class TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE servers ADD COLUMN kube_volume_size TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE servers ADD COLUMN kube_registry_id INTEGER NOT NULL DEFAULT 0`,
+	// Kubernetes: autoscaling of applications on CPU
+	`ALTER TABLE applications ADD COLUMN autoscale_max INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE applications ADD COLUMN autoscale_cpu INTEGER NOT NULL DEFAULT 70`,
 }
 
 func Now() string { return time.Now().UTC().Format(time.RFC3339) }

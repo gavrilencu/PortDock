@@ -1,24 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { Terminal as XTerm } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import { RotateCw } from "lucide-react";
+import { RotateCw, SquareTerminal } from "lucide-react";
 import { wsURL } from "../lib/api";
 import { Button, StatusDot } from "./ui";
 import { t } from "../lib/i18n";
+import { cn } from "../lib/utils";
 
 /** Interactive terminal over WebSocket (docker exec or SSH shell). */
-export function Terminal({ path, className = "h-[520px]" }: { path: string; className?: string }) {
+export function Terminal({ path, className = "h-[60vh] min-h-[320px] max-h-[720px]" }: { path: string; className?: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<"connecting" | "open" | "closed">("connecting");
   const [session, setSession] = useState(0);
 
   useEffect(() => {
     if (!host.current) return;
+    // The colours of the frame around it (the dark tokens), so the screen and its bar are one piece.
+    const css = getComputedStyle(host.current);
+    const token = (name: string) => css.getPropertyValue(name).trim() || undefined;
     const term = new XTerm({
       cursorBlink: true,
-      fontFamily: '"JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace',
+      fontFamily: '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace',
       fontSize: 13,
-      theme: { background: "#08080b", foreground: "#e4e4e7", cursor: "#7c6dff", selectionBackground: "#7c6dff55" },
+      theme: { background: token("--log-bg"), foreground: token("--fg"), cursor: token("--accent") },
       scrollback: 5000,
     });
     const fit = new FitAddon();
@@ -58,14 +62,23 @@ export function Terminal({ path, className = "h-[520px]" }: { path: string; clas
     };
   }, [path, session]);
 
+  // Dark in both themes, like the log viewer: the "dark" class gives the frame the dark tokens.
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-log">
-      <div className="flex items-center justify-between border-b border-white/5 px-3 py-2 text-xs text-zinc-400">
-        <span className="flex items-center gap-2">
-          <StatusDot status={state === "open" ? "running" : state === "connecting" ? "starting" : "stopped"} />
-          {state === "open" ? t("Connected") : state === "connecting" ? t("Connecting…") : t("Disconnected")}
+    <div className="dark min-w-0 overflow-hidden rounded-xl border border-border bg-log text-fg shadow-card">
+      <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/60 px-2.5 py-1.5 sm:px-3">
+        <span className="flex min-w-0 items-center gap-2">
+          <SquareTerminal className="size-4 shrink-0 text-faint" />
+          <span
+            className={cn(
+              "flex h-6 items-center gap-1.5 truncate rounded-full px-2.5 text-xs font-medium ring-1 ring-inset",
+              state === "open" ? "bg-success-soft text-success ring-success/25" : state === "connecting" ? "bg-info-soft text-info ring-info/25" : "bg-surface-2 text-subtle ring-border",
+            )}
+          >
+            <StatusDot status={state === "open" ? "running" : state === "connecting" ? "starting" : "stopped"} className="size-1.5" />
+            {state === "open" ? t("Connected") : state === "connecting" ? t("Connecting…") : t("Disconnected")}
+          </span>
         </span>
-        <Button size="sm" variant="ghost" icon={<RotateCw className="size-3.5" />} onClick={() => setSession((s) => s + 1)}>
+        <Button size="sm" variant="ghost" icon={<RotateCw />} onClick={() => setSession((s) => s + 1)}>
           {t("Reconnect")}
         </Button>
       </div>

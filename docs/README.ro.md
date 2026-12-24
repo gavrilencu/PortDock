@@ -138,7 +138,8 @@ Un singur binar care conține API-ul, UI-ul, workerii de deploy, monitorul și s
 - **Containere de pe toate serverele** într-o singură pagină (*Containere*): containere, imagini și volume ale fiecărui server conectat, cu serverul, resursa PortDock, CPU și memorie, loguri, terminal și acțiuni; pagina proiectului arată pe ce server rulează fiecare resursă.
 - **Proxy corporativ și Nexus** (*Setări → Rețea și proxy*): proxy HTTP(S) cu utilizator/parolă și NO_PROXY, folosit pentru PortDock, build-uri și containere (cu excepție per aplicație); mirror pentru Docker Hub (Nexus, Artifactory, Harbor) aplicat în `daemon.json` pe fiecare server cu reload fără oprirea containerelor; mirror-uri npm / PyPI / Go / Maven pentru build-uri; buton de test al conexiunii.
 - **Consolă SQL** în browser pentru PostgreSQL, MySQL, MariaDB, SQL Server și ClickHouse: tabele, rezultate, export CSV; membrii fără rol de admin au acces doar de citire (sesiune care nu poate scrie), iar fiecare interogare ajunge în audit log.
-- **Clustere Kubernetes ca servere**: o aplicație devine un Deployment cu rolling update, un Service, un Ingress și certificate de la cert-manager; vezi [Clustere Kubernetes](#clustere-kubernetes).
+- **Clustere Kubernetes ca servere**: aplicații, stack-uri Docker Compose, preview-uri pentru pull request-uri și baze de date, cu rolling update, autoscalare după CPU, protecția accesului, certificate de la cert-manager și build direct în cluster (BuildKit); vezi [Clustere Kubernetes](#clustere-kubernetes).
+- **Rețea privată între servere și load balancing**: serverele Docker se leagă prin WireGuard; o aplicație de pe mai multe servere primește traficul printr-o singură înregistrare DNS, a serverului principal, iar bazele de date sunt accesibile de pe celelalte servere fără să fie publicate pe internet (Setări → Rețea și proxy).
 - UI în timp real (evenimente SSE), temă dark/light.
 
 ## Pornire rapidă (producție)
@@ -182,13 +183,21 @@ Kubeconfig-ul se păstrează criptat și nu mai este afișat. Trebuie să conți
 
 Ce face un deploy pe cluster:
 
-- **Imaginea**: una gata făcută e luată direct de cluster. O aplicație din Git se construiește ca de obicei pe un server Docker (serverul de build al aplicației sau cel pe care rulează PortDock) și se urcă în registry-ul ei, de unde o ia clusterul.
+- **Imaginea**: una gata făcută e luată direct de cluster. O aplicație din Git se construiește pe un server Docker (serverul de build al aplicației sau cel pe care rulează PortDock) sau **direct în cluster** și se urcă în registry-ul ei, de unde o ia clusterul.
+- **Build în cluster**: *Build on → În cluster (BuildKit)*, sau *Automat* când nu există un server Docker acolo unde rulează PortDock. Un pod din namespace clonează repository-ul, construiește imaginea cu BuildKit (privilegiat, ca pe un server Docker) și o urcă în registry, cu cache de build tot acolo. Merg toate build pack-urile (Dockerfile, Node.js, Bun, Python, Go, static, shell) și scanările Trivy și Semgrep; Nixpacks are nevoie de un server Docker.
+- **Autoscalare după CPU**: un HorizontalPodAutoscaler ține între *Replicas* și *Număr maxim de pod-uri*, adaugă pod-uri cât timp CPU-ul mediu depășește ținta și le scoate la cinci minute după ce scade încărcarea. Necesită metrics-server.
+- **Preview-uri pentru pull request-uri**: fiecare pull request primește Deployment, Service și Ingress proprii (`pd-<uuid>-pr<N>`, un pod, volume proprii) pe domeniul de preview; la închiderea pull request-ului totul se șterge.
+- **Protecția accesului** este aplicată de ingress controller. Cu **Traefik**: SSO cu PortDock, parolă, adrese permise și rate limit, ca middleware-uri în namespace. Cu **ingress-nginx**: parolă, adrese permise și rate limit ca adnotări; SSO-ul cere Traefik. O aplicație a cărei protecție nu poate fi aplicată nu este publicată deloc.
 - **Fără întrerupere**: podurile noi trebuie să treacă health check-ul înainte ca cele vechi să se oprească. O versiune care nu pornește este retrasă, iar una care nu poate porni deloc (imagine inexistentă, crash loop) eșuează în câteva secunde, cu evenimentele și logurile podului în logul de deploy.
 - **Variabilele** sunt un Secret al acelui deploy; **domeniile** sunt un Ingress și se aplică imediat; **versiunile** rămân în registry; **volumele** sunt câte un PersistentVolumeClaim.
 - **Comenzile pre-deploy și joburile programate** rulează ca Job într-un pod identic cu al aplicației.
 - Logurile, terminalul în pod, start / stop / restart, pagina de containere, topologia și istoricul de metrici funcționează ca pe Docker.
 
-**Încă nu pe Kubernetes** (folosește un server Docker): baze de date, servicii cu un click și aplicații Docker Compose; preview-uri pentru pull request-uri; deploy canary; redirect-uri www și certificate încărcate; log drains și scanări DAST. **Protecția accesului** (SSO, parolă, adrese permise, rate limit) nu este încă aplicată pe Kubernetes: o aplicație care o are nu este publicată deloc acolo, în loc să fie publicată fără ea.
+**Aplicații Docker Compose**: PortDock citește fișierul compose (cu variabilele interpolate ca în Docker Compose) și dă fiecărui serviciu un Deployment și un Service `pd-<uuid>-<serviciu>`. Toate pod-urile aplicației rezolvă numele serviciilor, deci `http://api:8000` merge ca într-o rețea compose. Volumele cu nume devin PersistentVolumeClaim-uri, iar fișierele din repository montate în containere (`./nginx.conf:/etc/nginx/nginx.conf`) devin un ConfigMap. Serviciile cu `build:` se construiesc ca o aplicație și se urcă în registry; versiunile păstrează fișierul compose și imaginea fiecărui serviciu.
+
+**Baze de date**: un StatefulSet `pd-<uuid>` cu un pod, datele pe un PersistentVolumeClaim, un Service `pd-<uuid>` și unul cu numele bazei. **Accesul public** este un Service de tip LoadBalancer pe portul public (pe k3s, un port al nodurilor). Backup-urile, restaurarea, descărcarea și consola SQL funcționează ca pe Docker; fișierele de backup se păstrează acolo unde rulează PortDock. Point-in-time recovery, replicile, testele de restaurare și rețeaua privată rămân pentru bazele de date de pe serverele Docker.
+
+**Încă nu pe Kubernetes** (folosește un server Docker): servicii cu un click; deploy canary; redirect-uri www și certificate încărcate; log drains și scanări DAST.
 
 ### Servere remote
 
@@ -455,7 +464,7 @@ Toate operațiile pe servere trec prin `Executor` (local sau SSH) și CLI-ul Doc
 
 - Bazele de date (în afară de replicile PostgreSQL) și serviciile one-click rulează pe un singur server. Aplicațiile pot rula pe mai multe servere, dar echilibrarea traficului între ele se face prin DNS (mai multe înregistrări A) sau printr-un load balancer extern.
 - Preview-urile pentru PR-uri rulează doar pe serverul principal.
-- Pe clustere Kubernetes rulează aplicațiile dintr-o imagine sau din Git; bazele de date, serviciile cu un click, aplicațiile Docker Compose, preview-urile, deploy-ul canary și protecția accesului au nevoie de un server Docker. Imaginile se construiesc pe un server Docker, nu în cluster.
+- Pe clustere Kubernetes, serviciile cu un click și deploy-ul canary au nevoie de un server Docker, iar bazele de date de acolo nu au point-in-time recovery, replici sau teste de restaurare.
 - Fără Docker Swarm.
 - Recuperarea la un moment dat există pentru PostgreSQL; celelalte engine-uri au backup logic (dump), cu teste automate de restaurare.
 

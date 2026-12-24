@@ -49,12 +49,12 @@ export function DeploymentsTable({ deployments, showApp = false }: { deployments
       <thead>
         <tr>
           <th className="w-28">{t("Status")}</th>
-          {showApp && <th>{t("Application")}</th>}
+          {showApp && <th className="hidden sm:table-cell">{t("Application")}</th>}
           <th>{t("Commit")}</th>
-          <th className="w-40">{t("Branch")}</th>
-          <th className="w-28">{t("Trigger")}</th>
-          <th className="w-24 !text-right">{t("Duration")}</th>
-          <th className="w-28 !text-right">{t("Created")}</th>
+          <th className="hidden w-40 lg:table-cell">{t("Branch")}</th>
+          <th className="hidden w-28 xl:table-cell">{t("Trigger")}</th>
+          <th className="hidden w-24 !text-right md:table-cell">{t("Duration")}</th>
+          <th className="hidden w-28 !text-right sm:table-cell">{t("Created")}</th>
         </tr>
       </thead>
       <tbody>
@@ -64,16 +64,19 @@ export function DeploymentsTable({ deployments, showApp = false }: { deployments
               <StatusBadge status={d.status === "running" ? "deploying" : d.status} />
             </td>
             {showApp && (
-              <td className="max-w-48">
-                <Link to={`/applications/${d.application_id}`} onClick={(e) => e.stopPropagation()} className="truncate font-medium hover:underline">
+              <td className="hidden max-w-48 sm:table-cell">
+                <Link to={`/applications/${d.application_id}`} onClick={(e) => e.stopPropagation()} className="truncate font-medium hover:text-accent hover:underline">
                   {d.application_name}
                 </Link>
               </td>
             )}
-            <td className="max-w-md">
+            <td className="w-full max-w-0 sm:w-auto sm:max-w-md">
+              {/* Phones: the application and the age are folded into this cell. */}
+              {showApp && <div className="truncate text-xs text-subtle sm:hidden">{d.application_name}</div>}
               <Commit d={d} />
+              <div className="mt-0.5 text-xs text-faint sm:hidden">{timeAgo(d.created_at)}</div>
             </td>
-            <td>
+            <td className="hidden lg:table-cell">
               {d.branch && (
                 <span className="inline-flex max-w-full items-center gap-1.5 truncate text-muted">
                   <GitBranch className="size-3.5 shrink-0 text-faint" />
@@ -81,9 +84,9 @@ export function DeploymentsTable({ deployments, showApp = false }: { deployments
                 </span>
               )}
             </td>
-            <td className="text-muted">{triggerLabel[d.trigger] ? t(triggerLabel[d.trigger]) : d.trigger}</td>
-            <td className="text-right text-muted">{d.started_at ? duration(d.started_at, d.finished_at || undefined) : "—"}</td>
-            <td className="text-right text-muted" title={new Date(d.created_at).toLocaleString(intlLocale())}>
+            <td className="hidden text-muted xl:table-cell">{triggerLabel[d.trigger] ? t(triggerLabel[d.trigger]) : d.trigger}</td>
+            <td className="hidden text-right text-muted md:table-cell">{d.started_at ? duration(d.started_at, d.finished_at || undefined) : "—"}</td>
+            <td className="hidden text-right text-muted sm:table-cell" title={new Date(d.created_at).toLocaleString(intlLocale())}>
               {timeAgo(d.created_at)}
             </td>
           </tr>
@@ -96,13 +99,13 @@ export function DeploymentsTable({ deployments, showApp = false }: { deployments
 /** Compact row, kept for places where a table is too wide. */
 export function DeploymentRow({ d, showApp = false }: { d: Deployment; showApp?: boolean }) {
   return (
-    <Link to={`/applications/${d.application_id}/deployments/${d.id}`} className="flex items-center gap-4 px-4 py-3 transition-colors hover:bg-surface-2/50">
-      <StatusBadge status={d.status === "running" ? "deploying" : d.status} className="w-[92px]" />
+    <Link to={`/applications/${d.application_id}/deployments/${d.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2/60 sm:gap-4 sm:px-5">
+      <StatusBadge status={d.status === "running" ? "deploying" : d.status} className="shrink-0" />
       <div className="min-w-0 flex-1 text-[13px]">
         {showApp && <div className="truncate text-xs text-subtle">{d.application_name}</div>}
         <Commit d={d} />
       </div>
-      <div className="text-right text-xs text-subtle">
+      <div className="shrink-0 text-right text-xs text-subtle">
         <div>{timeAgo(d.created_at)}</div>
         <div className="tabular">{d.started_at ? duration(d.started_at, d.finished_at || undefined) : ""}</div>
       </div>

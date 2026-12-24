@@ -28,6 +28,9 @@ import {
   History,
   HardDrive,
   CalendarClock,
+  Ellipsis,
+  Server as ServerIcon,
+  TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
@@ -42,6 +45,8 @@ import {
   Field,
   Input,
   Loading,
+  Menu,
+  MenuItem,
   PageHeader,
   PasswordInput,
   Select,
@@ -114,27 +119,34 @@ export function ApplicationPage() {
   const a = app!;
   const running = a.status === "running" || a.status === "degraded";
   const acc = a.access;
+  const canPower = acc.can_write && (running || !!a.current_image);
+  const canForce = acc.can_deploy && !acc.deploy_needs_approval;
 
   return (
     <>
       <PageHeader
         icon={<Box className="size-5" />}
         title={
-          <span className="flex items-center gap-3">
-            {a.name} <StatusBadge status={a.status} />
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0">{a.name}</span> <StatusBadge status={a.status} />
           </span>
         }
         subtitle={
           <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
             {a.source_type === "git" ? (
-              <span className="flex items-center gap-1.5">
-                <GitBranch className="size-3.5" />
-                {a.git_repository.replace(/^https?:\/\//, "")} · {a.git_branch}
+              <span className="flex min-w-0 items-center gap-1.5">
+                <GitBranch className="size-3.5 shrink-0" />
+                <span className="min-w-0 break-all">
+                  {a.git_repository.replace(/^https?:\/\//, "")} · {a.git_branch}
+                </span>
               </span>
             ) : (
-              <span className="font-mono">{a.docker_image}</span>
+              <span className="min-w-0 break-all font-mono text-xs">{a.docker_image}</span>
             )}
-            <span>{t("on {server}", { server: a.server_name })}</span>
+            <span className="flex items-center gap-1.5">
+              <ServerIcon className="size-3.5 shrink-0" />
+              {t("on {server}", { server: a.server_name })}
+            </span>
           </span>
         }
         breadcrumbs={
@@ -150,29 +162,68 @@ export function ApplicationPage() {
         actions={
           <>
             <DomainLinks appId={a.id} extra={publishedURLs(a, a.server_host)} />
+            {/* From the tablet up every action is a button; on a phone the
+                secondary ones fold into one menu next to the primary action. */}
             {!acc.can_write ? null : running ? (
               <>
-                <Button icon={<RotateCw className="size-4" />} onClick={() => action.mutate("restart")} loading={action.isPending && action.variables === "restart"}>
+                <Button className="max-sm:hidden" icon={<RotateCw className="size-4" />} onClick={() => action.mutate("restart")} loading={action.isPending && action.variables === "restart"}>
                   {t("Restart")}
                 </Button>
-                <Button icon={<Square className="size-4" />} onClick={() => action.mutate("stop")} loading={action.isPending && action.variables === "stop"}>
+                <Button className="max-sm:hidden" icon={<Square className="size-4" />} onClick={() => action.mutate("stop")} loading={action.isPending && action.variables === "stop"}>
                   {t("Stop")}
                 </Button>
               </>
             ) : (
               a.current_image && (
-                <Button icon={<Play className="size-4" />} onClick={() => action.mutate("start")}>
+                <Button className="max-sm:hidden" icon={<Play className="size-4" />} onClick={() => action.mutate("start")}>
                   {t("Start")}
                 </Button>
               )
             )}
-            {acc.can_deploy && !acc.deploy_needs_approval && (
-              <Button icon={<Hammer className="size-4" />} onClick={() => deploy.mutate(true)} title={t("Rebuild without cache reuse")}>
+            {canForce && (
+              <Button className="max-sm:hidden" icon={<Hammer className="size-4" />} onClick={() => deploy.mutate(true)} title={t("Rebuild without cache reuse")}>
                 {t("Force rebuild")}
               </Button>
             )}
+            {(canPower || canForce) && (
+              <Menu
+                className="sm:hidden"
+                trigger={
+                  <Button size="icon" title={t("More actions")} aria-label={t("More actions")} loading={action.isPending}>
+                    {!action.isPending && <Ellipsis />}
+                  </Button>
+                }
+              >
+                {acc.can_write && running && (
+                  <>
+                    <MenuItem icon={<RotateCw />} onClick={() => action.mutate("restart")}>
+                      {t("Restart")}
+                    </MenuItem>
+                    <MenuItem icon={<Square />} onClick={() => action.mutate("stop")}>
+                      {t("Stop")}
+                    </MenuItem>
+                  </>
+                )}
+                {acc.can_write && !running && a.current_image && (
+                  <MenuItem icon={<Play />} onClick={() => action.mutate("start")}>
+                    {t("Start")}
+                  </MenuItem>
+                )}
+                {canForce && (
+                  <MenuItem icon={<Hammer />} onClick={() => deploy.mutate(true)}>
+                    {t("Force rebuild")}
+                  </MenuItem>
+                )}
+              </Menu>
+            )}
             {acc.can_deploy && (
-              <Button variant="primary" icon={acc.deploy_needs_approval ? <ShieldCheck className="size-4" /> : <Rocket className="size-4" />} loading={deploy.isPending} onClick={() => deploy.mutate(false)}>
+              <Button
+                variant="primary"
+                className="max-sm:order-first max-sm:h-10 max-sm:flex-1 max-sm:justify-center"
+                icon={acc.deploy_needs_approval ? <ShieldCheck className="size-4" /> : <Rocket className="size-4" />}
+                loading={deploy.isPending}
+                onClick={() => deploy.mutate(false)}
+              >
                 {acc.deploy_needs_approval ? t("Request deployment") : a.current_image ? t("Redeploy") : t("Deploy")}
               </Button>
             )}
@@ -201,7 +252,7 @@ export function ApplicationPage() {
         ]}
       />
       {tab === "overview" && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           <AccessCallout app={a} />
           <Overview app={a} />
         </div>
@@ -214,7 +265,7 @@ export function ApplicationPage() {
       {tab === "storage" && <VolumesTab app={a} />}
       {tab === "jobs" && <JobsTab app={a} />}
       {tab === "env" && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           <EnvEditor owner={`/applications/${id}`} supportsBuild supportsPreview={a.source_type === "git"} app={a} />
           <InheritedVariables owner={`/applications/${id}`} projectId={a.project.id} />
           <CompareVariables app={a} />
@@ -240,48 +291,58 @@ function Overview({ app }: { app: ApplicationDetail }) {
   const containers = useAppContainers(app);
   const domainRows = useDomains(app.id);
   return (
-    <div className="grid gap-6 lg:grid-cols-3">
-      <div className="space-y-6 lg:col-span-2">
-        <Card title={t("Recent deployments")} actions={<Link to="?tab=deployments" className="text-xs text-muted hover:text-fg">{t("All →")}</Link>}>
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-3">
+      <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
+        <Card title={t("Recent deployments")} actions={<Link to="?tab=deployments" className={cardLink}>{t("All →")}</Link>}>
           {deps.data?.length ? (
             <DeploymentsTable deployments={deps.data} />
           ) : (
-            <div className="p-5">
-              <Empty icon={<Rocket />} title={t("Not deployed yet")} description={t("Click Deploy to build and start this application.")} />
+            <div className="p-4 sm:p-5">
+              <Empty compact icon={<Rocket />} title={t("Not deployed yet")} description={t("Click Deploy to build and start this application.")} />
             </div>
           )}
         </Card>
         <Card title={t("Containers")}>
-          {containers.isLoading ? <Loading /> : containers.error ? <div className="p-5"><ErrorBox error={containers.error} /></div> : <ContainerTable serverId={app.server_id} containers={containers.data ?? []} compact />}
+          {containers.isLoading ? (
+            <div className="p-4 sm:p-5">
+              <Loading rows={2} />
+            </div>
+          ) : containers.error ? (
+            <div className="p-4 sm:p-5">
+              <ErrorBox error={containers.error} />
+            </div>
+          ) : (
+            <ContainerTable serverId={app.server_id} containers={containers.data ?? []} compact />
+          )}
         </Card>
       </div>
-      <div className="space-y-6">
-        <Card title={t("Domains")} actions={<Link to="?tab=domains" className="text-xs text-muted hover:text-fg">{t("Manage →")}</Link>}>
-          <div className="space-y-2 p-4">
-            {!domainRows.data?.domains.length ? (
-              <p className="text-[13px] text-subtle">
-                {tx("No domain yet. {link} to expose the application over HTTPS.", {
-                  link: (
-                    <Link to="?tab=domains" className="font-medium text-fg underline">
-                      {t("Add a domain")}
-                    </Link>
-                  ),
-                })}
-              </p>
-            ) : (
-              domainRows.data.domains.map((d) => (
-                <a key={d.id} href={rowURL(d)} target="_blank" rel="noreferrer" className="flex h-9 items-center gap-2 rounded-md border border-border bg-surface-2/50 px-3 text-[13px] transition-colors hover:border-border-strong hover:bg-surface-2">
-                  <Globe className="size-4 text-subtle" />
-                  <span className="flex-1 truncate">{d.host + d.path}</span>
+      <div className="min-w-0 space-y-4 sm:space-y-6">
+        <Card title={t("Domains")} actions={<Link to="?tab=domains" className={cardLink}>{t("Manage →")}</Link>}>
+          {!domainRows.data?.domains.length ? (
+            <p className="p-4 text-[13px] leading-relaxed text-subtle sm:p-5">
+              {tx("No domain yet. {link} to expose the application over HTTPS.", {
+                link: (
+                  <Link to="?tab=domains" className="font-medium text-accent hover:underline">
+                    {t("Add a domain")}
+                  </Link>
+                ),
+              })}
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {domainRows.data.domains.map((d) => (
+                <a key={d.id} href={rowURL(d)} target="_blank" rel="noreferrer" className="group flex min-h-12 items-center gap-3 px-4 py-2.5 text-[13px] transition-colors hover:bg-surface-2/60 sm:px-5">
+                  <Globe className="size-4 shrink-0 text-faint group-hover:text-accent" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{d.host + d.path}</span>
                   <DNSBadge d={d} />
-                  <ExternalLink className="size-3.5 text-muted" />
+                  <ExternalLink className="size-3.5 shrink-0 text-faint group-hover:text-fg" />
                 </a>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          )}
         </Card>
         <Card title={t("Details")}>
-          <dl className="space-y-3 p-5 text-sm">
+          <dl className="divide-y divide-border">
             {[
               [t("Build pack"), <Badge>{app.build_pack}</Badge>],
               [
@@ -289,23 +350,23 @@ function Overview({ app }: { app: ApplicationDetail }) {
                 <span className="flex flex-wrap justify-end gap-1">
                   {(app.servers ?? []).map((s) => (
                     <Link key={s.id} to={`/servers/${s.id}`}>
-                      <Badge>{s.name}</Badge>
+                      <Badge className="hover:border-border-strong hover:text-fg">{s.name}</Badge>
                     </Link>
                   ))}
                 </span>,
               ],
-              ...(app.registry_name ? [[t("Registry"), <code className="break-all text-xs">{app.registry_repository}</code>]] : []),
-              [t("Port"), app.port],
-              [t("Replicas"), app.replicas],
-              [t("Current image"), <code className="break-all text-xs">{app.current_image || "—"}</code>],
+              ...(app.registry_name ? [[t("Registry"), <code className="break-all font-mono text-xs">{app.registry_repository}</code>]] : []),
+              [t("Port"), <span className="tabular">{app.port}</span>],
+              [t("Replicas"), <span className="tabular">{app.replicas}</span>],
+              [t("Current image"), <code className="break-all font-mono text-xs">{app.current_image || "—"}</code>],
               [t("Auto deploy"), app.auto_deploy ? t("On push") : t("Off")],
               [t("Health check"), app.health_check_path || t("container running")],
-              [t("Internal hostname"), <code className="text-xs">{app.uuid}</code>],
+              [t("Internal hostname"), <code className="break-all font-mono text-xs">{app.uuid}</code>],
               [t("Updated"), timeAgo(app.updated_at)],
             ].map(([k, v], i) => (
-              <div key={i} className="flex items-start justify-between gap-4">
-                <dt className="text-muted">{k}</dt>
-                <dd className="text-right">{v}</dd>
+              <div key={i} className="flex min-h-11 items-center justify-between gap-4 px-4 py-2.5 text-[13px] sm:px-5">
+                <dt className="shrink-0 text-subtle">{k}</dt>
+                <dd className="min-w-0 text-right font-medium">{v}</dd>
               </div>
             ))}
           </dl>
@@ -315,15 +376,14 @@ function Overview({ app }: { app: ApplicationDetail }) {
   );
 }
 
+// The small "All →" / "Manage →" links in the header of a card.
+const cardLink = "inline-flex h-8 items-center rounded-md px-2.5 text-xs font-medium text-muted transition-colors hover:bg-surface-2 hover:text-fg";
+
 function Section({ title, description, children }: { title: string; description?: string; children: React.ReactNode }) {
   return (
-    <div className="grid gap-6 border-b border-border px-5 py-6 last:border-0 lg:grid-cols-3">
-      <div>
-        <h4 className="text-sm font-semibold">{title}</h4>
-        {description && <p className="mt-1 text-xs text-muted">{description}</p>}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">{children}</div>
-    </div>
+    <SettingsRow title={title} description={description}>
+      {children}
+    </SettingsRow>
   );
 }
 
@@ -343,6 +403,8 @@ function Configuration({ app }: { app: ApplicationDetail }) {
   }, [app]);
   const set = <K extends keyof ApplicationDetail>(k: K, v: ApplicationDetail[K]) => setF((x) => ({ ...x, [k]: v }));
   const dirty = JSON.stringify(f) !== JSON.stringify(app) || token !== null || JSON.stringify(serverIds) !== JSON.stringify(extraIds(app));
+  const allServers = useQuery({ queryKey: ["servers"], queryFn: () => api.get<Server[]>("/servers") });
+  const onCluster = allServers.data?.find((s) => s.id === f.server_id)?.kind === "kubernetes";
 
   const save = useMutation({
     mutationFn: () => api.patch<ApplicationDetail>(`/applications/${app.id}`, { ...f, server_ids: serverIds, ...(token !== null ? { git_token: token } : {}) }),
@@ -492,9 +554,29 @@ function Configuration({ app }: { app: ApplicationDetail }) {
           <Field label={t("Memory limit")} hint={t("e.g. 512m, 2g")}>
             <Input value={f.memory_limit} onChange={(e) => set("memory_limit", e.target.value)} placeholder={t("unlimited")} />
           </Field>
-          <Field label={t("Replicas")} hint={t("Load balanced by Traefik.")}>
+          <Field label={t("Replicas")} hint={onCluster && (f.autoscale_max ?? 0) > 0 ? t("The minimum: the autoscaler adds pods above it.") : t("Load balanced by Traefik.")}>
             <Input type="number" min={1} max={20} value={f.replicas} onChange={(e) => set("replicas", Number(e.target.value))} />
           </Field>
+          {onCluster && f.build_pack !== "compose" && (
+            <div className="space-y-3 sm:col-span-2">
+              <Switch
+                checked={(f.autoscale_max ?? 0) > 0}
+                onChange={(v) => setF((x) => ({ ...x, autoscale_max: v ? Math.max(x.replicas + 2, 4) : 0, autoscale_cpu: x.autoscale_cpu || 70 }))}
+                label={t("Autoscaling on CPU")}
+                description={t("The cluster adds pods while they use more CPU than the target, and removes them five minutes after the load drops. Needs metrics-server (installed with k3s).")}
+              />
+              {(f.autoscale_max ?? 0) > 0 && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label={t("Maximum pods")} hint={t("Between the replicas and this number.")}>
+                    <Input type="number" min={f.replicas + 1} max={100} value={f.autoscale_max} onChange={(e) => set("autoscale_max", Number(e.target.value))} />
+                  </Field>
+                  <Field label={t("CPU target (%)")} hint={t("Of the CPU limit, or of 0.1 CPU per pod without a limit.")}>
+                    <Input type="number" min={10} max={95} value={f.autoscale_cpu || 70} onChange={(e) => set("autoscale_cpu", Number(e.target.value))} />
+                  </Field>
+                </div>
+              )}
+            </div>
+          )}
         </Section>
         <Section title={t("Advanced")}>
           <Field label={t("Custom labels")} hint={t("One key=value per line, e.g. Traefik middlewares (traefik.http.middlewares.*). Other traefik.* and portdock.* labels are managed by PortDock.")} className="sm:col-span-2">
@@ -592,6 +674,8 @@ function ServersSection({
   const regs = useRegistries();
   const list = servers.data ?? [];
   const multi = serverIds.length > 0;
+  // Servers of the application outside the private network get no balanced traffic.
+  const unjoined = list.filter((s) => (s.id === f.server_id || serverIds.includes(s.id)) && !(s.overlay_join && s.overlay_ip)).map((s) => s.name);
   const builds = f.source_type === "git" && f.build_pack !== "compose";
   const primary = list.find((s) => s.id === f.server_id);
   // On a cluster with a registry, an application built from Git without one uses it.
@@ -613,11 +697,21 @@ function ServersSection({
         </Select>
       </Field>
       {builds && (
-        <Field label={t("Build on")} hint={t("A dedicated build server keeps builds off production machines.")}>
+        <Field
+          label={t("Build on")}
+          hint={
+            primary?.kind === "kubernetes"
+              ? f.build_server_id === f.server_id
+                ? t("A pod of the cluster builds the image with BuildKit and pushes it to the registry. Nixpacks needs a Docker server.")
+                : t("Automatic: the Docker server PortDock runs on, or the cluster itself (BuildKit) when there is none.")
+              : t("A dedicated build server keeps builds off production machines.")
+          }
+        >
           <Select value={f.build_server_id || 0} onChange={(e) => set("build_server_id", Number(e.target.value))}>
-            <option value={0}>{t("Primary server")}</option>
+            <option value={0}>{primary?.kind === "kubernetes" ? t("Automatic") : t("Primary server")}</option>
+            {primary?.kind === "kubernetes" && <option value={f.server_id}>{t("In the cluster (BuildKit)")}</option>}
             {list
-              .filter((s) => s.id !== f.server_id)
+              .filter((s) => s.id !== f.server_id && s.kind !== "kubernetes")
               .map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -646,6 +740,21 @@ function ServersSection({
         </div>
         {extraRemoved(app, serverIds) && <p className="mt-2 text-xs text-warning">{t("Servers you uncheck have this application removed from them when you save.")}</p>}
       </Field>
+      {multi && f.build_pack !== "compose" && primary?.kind !== "kubernetes" && (
+        <div className="sm:col-span-2">
+          <Switch
+            checked={!!f.load_balance}
+            onChange={(v) => set("load_balance", v)}
+            label={t("Balance the traffic through the primary server")}
+            description={t("One DNS record for the primary server: its proxy spreads the requests over the replicas of every server through the private network, and stops sending them to a server whose health check fails. Applies from the next deployment.")}
+          />
+          {f.load_balance && unjoined.length > 0 && (
+            <p className="mt-2 text-xs text-warning">
+              {t("Not in the private network: {servers}. An administrator adds them in Settings → Network & proxy; until then they get no traffic through the primary server.", { servers: unjoined.join(", ") })}
+            </p>
+          )}
+        </div>
+      )}
       {(builds || f.source_type === "image" || f.build_pack === "compose") && (
         <>
           <Field

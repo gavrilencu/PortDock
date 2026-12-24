@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FolderKanban, LayoutGrid, List, Plus, Search } from "lucide-react";
+import { ArrowRight, Boxes, FolderKanban, LayoutGrid, List, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../lib/api";
 import type { Project } from "../lib/types";
-import { Badge, Button, Empty, ErrorBox, Field, Input, Loading, Modal, PageHeader, SegmentedControl, Table } from "../components/ui";
+import { Badge, Button, Empty, ErrorBox, Field, IconTile, Input, Loading, Modal, PageHeader, SegmentedControl, Table } from "../components/ui";
 import { timeAgo } from "../lib/utils";
 import { t } from "../lib/i18n";
 
@@ -78,35 +78,38 @@ export function ProjectsPage() {
         />
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap items-center gap-3">
-            <div className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-faint" />
-              <Input className="pl-8" placeholder={t("Filter projects…")} value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-5">
+            <div className="relative min-w-0 flex-1 sm:max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-faint" />
+              <Input className="pl-9" placeholder={t("Filter projects…")} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
-            <span className="text-xs text-subtle">
+            <span className="tabular hidden text-xs text-subtle sm:inline">
               {t("{shown} of {total}", { shown: list.length, total: data!.length })}
             </span>
             <SegmentedControl
-              className="ml-auto"
+              className="ml-auto shrink-0"
               value={mode}
               onChange={setMode}
               options={[
-                { value: "grid", label: <LayoutGrid className="size-3.5" /> },
-                { value: "list", label: <List className="size-3.5" /> },
+                { value: "grid", label: <LayoutGrid className="size-4" /> },
+                { value: "list", label: <List className="size-4" /> },
               ]}
             />
           </div>
           {list.length === 0 ? (
             <Empty compact title={t("No matching projects")} description={t("Nothing matches “{query}”.", { query: q })} />
           ) : mode === "grid" ? (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
               {list.map((p) => (
-                <Link key={p.id} to={`/projects/${p.id}`} className="group flex flex-col rounded-xl border border-border bg-surface p-5 shadow-card transition-[border,box-shadow] hover:border-border-strong hover:shadow-pop">
-                  <div className="flex items-start gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-sm font-semibold uppercase text-muted">{p.name.slice(0, 2)}</div>
+                <Link key={p.id} to={`/projects/${p.id}`} className="group flex flex-col rounded-xl border border-border bg-surface p-4 shadow-card transition-[border,box-shadow,translate] hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-pop sm:p-5">
+                  <div className="flex items-start gap-3.5">
+                    <IconTile className="text-sm font-semibold uppercase">{p.name.slice(0, 2)}</IconTile>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-semibold tracking-[-0.01em]">{p.name}</div>
-                      <p className="mt-0.5 line-clamp-2 min-h-9 text-[13px] leading-relaxed text-subtle">{p.description || t("No description")}</p>
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-[15px] font-semibold tracking-[-0.01em]">{p.name}</span>
+                        <ArrowRight className="ml-auto size-4 shrink-0 text-faint transition-[color,translate] group-hover:translate-x-0.5 group-hover:text-accent" />
+                      </div>
+                      <p className="mt-1 line-clamp-2 min-h-10 text-[13px] leading-5 text-subtle">{p.description || t("No description")}</p>
                     </div>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-1.5">
@@ -116,11 +119,12 @@ export function ProjectsPage() {
                       </Badge>
                     ))}
                   </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs text-subtle">
-                    <span>
+                  <div className="mt-4 flex items-center justify-between gap-3 border-t border-border pt-3.5 text-xs text-subtle">
+                    <span className="flex items-center gap-1.5 font-medium text-muted">
+                      <Boxes className="size-3.5 text-faint" />
                       {t("{n} resource|{n} resources", { n: p.resources })}
                     </span>
-                    <span>{t("Created {time}", { time: timeAgo(p.created_at) })}</span>
+                    <span className="truncate">{t("Created {time}", { time: timeAgo(p.created_at) })}</span>
                   </div>
                 </Link>
               ))}
@@ -131,27 +135,29 @@ export function ProjectsPage() {
                 <thead>
                   <tr>
                     <th>{t("Project")}</th>
-                    <th>{t("Environments")}</th>
+                    <th className="hidden md:table-cell">{t("Environments")}</th>
                     <th className="!text-right">{t("Resources")}</th>
-                    <th className="!text-right">{t("Created")}</th>
+                    <th className="hidden !text-right sm:table-cell">{t("Created")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {list.map((p) => (
                     <tr key={p.id} className="cursor-pointer" onClick={() => nav(`/projects/${p.id}`)}>
-                      <td>
-                        <div className="font-medium">{p.name}</div>
-                        <div className="max-w-md truncate text-xs text-subtle">{p.description || t("No description")}</div>
+                      <td className="w-full max-w-0 sm:w-auto sm:max-w-md">
+                        <div className="truncate font-medium">{p.name}</div>
+                        <div className="truncate text-xs text-subtle">{p.description || t("No description")}</div>
                       </td>
-                      <td>
+                      <td className="hidden md:table-cell">
                         <div className="flex flex-wrap gap-1.5">
                           {(p.environments ?? []).map((e) => (
-                            <Badge key={e.id}>{e.name}</Badge>
+                            <Badge key={e.id} tone={e.name === "production" ? "accent" : "neutral"}>
+                              {e.name}
+                            </Badge>
                           ))}
                         </div>
                       </td>
-                      <td className="text-right">{p.resources}</td>
-                      <td className="text-right text-subtle">{timeAgo(p.created_at)}</td>
+                      <td className="text-right font-medium">{p.resources}</td>
+                      <td className="hidden text-right text-subtle sm:table-cell">{timeAgo(p.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>

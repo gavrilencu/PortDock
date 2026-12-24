@@ -68,6 +68,10 @@ type job struct {
 	cluster *kube.Cluster
 	// exposed are the ports the built image declares (EXPOSE), when known.
 	exposed []int
+	// pod builds the image in the cluster (x is then the pod); builtDockerfile
+	// is the Dockerfile it built, read for the ports it declares.
+	pod             *buildPod
+	builtDockerfile string
 }
 
 func (j *job) run(ctx context.Context, cmd string) error {
@@ -97,10 +101,11 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		return err
 	}
 	regID := app.RegistryID
+	inCluster := false // the image is built (or scanned) by a pod of the cluster
 	switch {
 	case cluster != nil:
-		if d.PRNumber > 0 {
-			return errors.New("pull request previews are not available on Kubernetes yet")
+		if d.PRNumber > 0 && app.BuildPack == "compose" {
+			return errors.New("pull request previews of Docker Compose applications are not available on Kubernetes")
 		}
 		if err := CheckKubeApp(app); err != nil {
 			return err
@@ -108,18 +113,23 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		if regID == 0 {
 			regID = ClusterRegistry(app, targets[0].srv)
 		}
-		if app.SourceType != "image" && regID == 0 {
+		if app.SourceType != "image" && app.BuildPack != "compose" && regID == 0 {
 			return errors.New("an application built from Git needs a container registry on Kubernetes: its image is pushed there and pulled by the cluster (choose one in Configuration → Registry, or give the cluster a registry in its server settings)")
 		}
-		// A cluster builds nothing: the image is built (and scanned) on a Docker
-		// server. A prebuilt image or an earlier version needs neither.
+		// The image is built (and scanned) on a Docker server, or in the
+		// cluster by a build pod. A prebuilt image or an earlier version needs
+		// neither, unless it is scanned.
 		if (app.SourceType != "image" && d.RollbackOf == 0) || app.ScanOnDeploy {
-			b, err := e.kubeBuildTarget(ctx, app)
-			switch {
-			case err == nil:
-				build = b
-			case app.SourceType != "image" && d.RollbackOf == 0:
-				return err
+			if e.kubeBuildsInCluster(ctx, app) {
+				inCluster = true
+			} else {
+				b, err := e.kubeBuildTarget(ctx, app)
+				switch {
+				case err == nil:
+					build = b
+				case app.SourceType != "image" && d.RollbackOf == 0:
+					return err
+				}
 			}
 		}
 	case app.BuildServerID != 0 && app.BuildServerID != app.ServerID && app.BuildPack != "compose" && app.SourceType != "image" && d.RollbackOf == 0:
@@ -174,7 +184,7 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		names[i] = t.srv.Name
 	}
 	log.Printf("🚀 Deploying %s (deployment %s, trigger: %s) to %s", app.Name, d.UUID, d.Trigger, plural(len(targets), "server")+" ("+strings.Join(names, ", ")+")")
-	if build.srv.ID != targets[0].srv.ID {
+	if build.srv.ID != targets[0].srv.ID && !inCluster {
 		log.Printf("Building on dedicated build server %q", build.srv.Name)
 	}
 	if j.reg != nil {
@@ -200,8 +210,22 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		}
 	}
 
+	if inCluster {
+		log.Step("Starting the build pod")
+		pod, err := j.startBuildPod(ctx, cluster, app.SourceType != "image" && d.RollbackOf == 0)
+		if err != nil {
+			return err
+		}
+		defer pod.delete(context.WithoutCancel(ctx))
+		j.x, j.pod, build.x = pod, pod, pod
+		j.workdir, j.srcDir = kube.BuildWorkdir, kube.BuildWorkdir+"/src"
+		if j.ctxDir, err = subPath(j.srcDir, app.BaseDirectory); err != nil {
+			return err
+		}
+	}
+
 	defer func() {
-		if j.workdir != "" {
+		if j.workdir != "" && j.pod == nil {
 			// Files cloned by the git container are root-owned; fall back to a container for cleanup.
 			parent, name := path.Split(j.workdir)
 			_ = build.x.Run(context.WithoutCancel(ctx), fmt.Sprintf("rm -rf %s 2>/dev/null || docker run --rm -v %s:/w alpine rm -rf /w/%s",
@@ -209,6 +233,9 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		}
 	}()
 
+	if app.BuildPack == "compose" && cluster != nil {
+		return j.kubeDeployCompose(ctx, cluster, targets[0].srv)
+	}
 	if app.BuildPack == "compose" {
 		if err := j.deployComposeAll(ctx, targets); err != nil {
 			return err
@@ -256,10 +283,10 @@ func (e *Engine) runApplication(ctx context.Context, d *store.Deployment, log *l
 		if err := j.kubeDeploy(ctx, cluster, targets[0].srv, image, pull); err != nil {
 			return err
 		}
-		if docker.IsDocker(build.x) {
+		if docker.IsDocker(build.x) && j.pod == nil {
 			j.cleanupImages(context.WithoutCancel(ctx))
 		}
-		if d.RollbackOf == 0 {
+		if d.RollbackOf == 0 && d.PRNumber == 0 {
 			j.recordKubeVersion(context.WithoutCancel(ctx), cluster, image)
 		}
 		if app.DastOnDeploy {
@@ -382,7 +409,7 @@ func (j *job) resolveImage(ctx context.Context) (image string, pull bool, err er
 	}
 
 	image = j.imageRepo() + ":" + short12(d.CommitSHA)
-	if !d.ForceRebuild && hasImage(ctx, j.x, image) {
+	if !d.ForceRebuild && j.pod == nil && hasImage(ctx, j.x, image) {
 		j.log.Printf("Image %s already exists for this commit, skipping build (use force rebuild to override).", image)
 		j.checkExposedPorts(ctx, image)
 		if j.cluster != nil {
@@ -399,7 +426,9 @@ func (j *job) resolveImage(ctx context.Context) (image string, pull bool, err er
 		return "", false, err
 	}
 	j.checkExposedPorts(ctx, image)
-	if d.PRNumber == 0 {
+	// Previews stay on the server that built them, except for a cluster,
+	// which pulls every image from the registry. BuildKit pushed already.
+	if (d.PRNumber == 0 || j.cluster != nil) && j.pod == nil {
 		if err := j.push(ctx, image); err != nil {
 			return "", false, err
 		}
@@ -410,6 +439,10 @@ func (j *job) resolveImage(ctx context.Context) (image string, pull bool, err er
 // checkExposedPorts reads the ports the image just built declares (EXPOSE).
 func (j *job) checkExposedPorts(ctx context.Context, image string) {
 	if j.app.Port == 0 || j.app.BuildPack == "compose" {
+		return
+	}
+	if j.pod != nil {
+		j.podExposedPorts(ctx)
 		return
 	}
 	if out, err := j.output(ctx, "docker image inspect --format '{{json .Config.ExposedPorts}}' "+q(image)); err == nil {
@@ -568,8 +601,12 @@ func short12(sha string) string {
 }
 
 func (j *job) imageRepo() string {
-	if j.reg != nil && j.d.PRNumber == 0 {
-		return registry.Repository(*j.reg, j.app.RegistryImage, j.app.Name)
+	if j.reg != nil && (j.d.PRNumber == 0 || j.cluster != nil) {
+		repo := registry.Repository(*j.reg, j.app.RegistryImage, j.app.Name)
+		if j.d.PRNumber > 0 {
+			repo += "-pr" + strconv.Itoa(j.d.PRNumber)
+		}
+		return repo
 	}
 	repo := "portdock/" + j.app.UUID
 	if j.d.PRNumber > 0 {
@@ -642,8 +679,10 @@ func (j *job) checkout(ctx context.Context) error {
 	if app.GitRepository == "" {
 		return errors.New("no git repository configured")
 	}
-	if err := j.x.Run(ctx, fmt.Sprintf("rm -rf %s && mkdir -p %s", q(j.workdir), q(j.srcDir)), executor.RunOpts{}); err != nil {
-		return err
+	if j.pod == nil { // the volume of a build pod starts empty
+		if err := j.x.Run(ctx, fmt.Sprintf("rm -rf %s && mkdir -p %s", q(j.workdir), q(j.srcDir)), executor.RunOpts{}); err != nil {
+			return err
+		}
 	}
 	repo, err := j.gitURL(ctx)
 	if err != nil {
@@ -653,10 +692,14 @@ func (j *job) checkout(ctx context.Context) error {
 		j.log.Mask(repo) // contains credentials
 	}
 	j.log.Printf("Repository: %s", app.GitRepository)
-	sshFlags, sshCleanup, err := j.gitSSH(ctx)
+	sshCommand, sshCleanup, err := j.gitSSH(ctx)
 	defer sshCleanup()
 	if err != nil {
 		return err
+	}
+	sshFlags := ""
+	if sshCommand != "" {
+		sshFlags = " -e " + q("GIT_SSH_COMMAND="+sshCommand)
 	}
 
 	var steps []string
@@ -693,6 +736,9 @@ func (j *job) checkout(ctx context.Context) error {
 	steps = append(steps, "remote set-url origin "+q(app.GitRepository))
 	script := "set -e; git config --global --add safe.directory '*'; git " + strings.Join(steps, "; git ") + "; " + stripSubmoduleCredentials + "; git log -1 --format='%H%n%s'"
 	cmd := fmt.Sprintf("docker run --rm%s%s -v %s:/work -w /work/src --entrypoint sh %s -c %s", envFlags(buildProxyEnv(j.net)), sshFlags, q(j.workdir), gitImage, q(script))
+	if j.pod != nil {
+		cmd = j.pod.gitCommand(script, sshCommand, j.net)
+	}
 	j.log.Printf("$ git clone %s (branch %s)", app.GitRepository, d.Branch)
 	out, err := j.output(ctx, cmd)
 	if err != nil {

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -110,6 +111,10 @@ func isNotFound(err error) bool {
 func isForbidden(err error) bool {
 	return err != nil && (strings.Contains(err.Error(), "(Forbidden)") || strings.Contains(err.Error(), "forbidden"))
 }
+
+// IsForbidden reports whether the credentials of the cluster may not do what
+// failed: an installation whose roles predate a feature.
+func IsForbidden(err error) bool { return isForbidden(err) }
 
 // ---- executor.Executor ----
 
@@ -510,6 +515,20 @@ func (c *Cluster) Scale(ctx context.Context, name string, replicas int) error {
 	return err
 }
 
+// Replicas returns the number of pods a Deployment asks for (0 when it does
+// not exist).
+func (c *Cluster) Replicas(ctx context.Context, name string) (int, error) {
+	out, err := c.output(ctx, nil, "get", "deployment", name, "-o", "jsonpath={.spec.replicas}", "--request-timeout=15s")
+	if isNotFound(err) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n, nil
+}
+
 // DeploymentExists reports whether the Deployment exists.
 func (c *Cluster) DeploymentExists(ctx context.Context, name string) (bool, error) {
 	_, err := c.output(ctx, nil, "get", "deployment", name, "-o", "name", "--request-timeout=15s")
@@ -808,6 +827,7 @@ func (c *Cluster) pod(ctx context.Context, name string) (pod, json.RawMessage, e
 	if err := checkName(name); err != nil {
 		return p, nil, err
 	}
+	name = c.resolvePod(ctx, name)
 	out, err := c.output(ctx, nil, "get", "pod", name, "-o", "json", "--request-timeout=15s")
 	if err != nil {
 		return p, nil, err
@@ -948,6 +968,7 @@ func (c *Cluster) ContainerAction(ctx context.Context, action, name string) erro
 	if err := checkName(name); err != nil {
 		return err
 	}
+	name = c.resolvePod(ctx, name)
 	switch action {
 	case "restart", "kill", "remove", "rm":
 		_, err := c.output(ctx, nil, "delete", "pod", name, "--ignore-not-found", "--wait=false")
@@ -964,6 +985,7 @@ func (c *Cluster) ContainerLogs(ctx context.Context, name string, tail int, foll
 	if err := checkName(name); err != nil {
 		return err
 	}
+	name = c.resolvePod(ctx, name)
 	a := []string{"logs", name, fmt.Sprintf("--tail=%d", tail)}
 	if follow {
 		a = append(a, "-f")
@@ -1108,6 +1130,7 @@ func (c *Cluster) Terminal(ctx context.Context, name string, rows, cols int) (ex
 	if err := checkName(name); err != nil {
 		return nil, err
 	}
+	name = c.resolvePod(ctx, name)
 	a := c.args("exec", "-it", name, "--", "sh", "-c", "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi")
 	quoted := make([]string, 0, len(a)+1)
 	quoted = append(quoted, "kubectl")

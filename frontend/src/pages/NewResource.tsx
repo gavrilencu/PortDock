@@ -26,15 +26,16 @@ const kinds: { id: Kind; title: string; text: string; icon: ReactNode }[] = [
 ];
 
 /**
- * The server a new resource goes to unless one is chosen. Databases, services
- * and Compose stacks need Docker. Applications prefer the servers that publish
- * domains: on an instance set up by the Kubernetes installer the Docker server
- * only builds (it has no proxy), so they go to a cluster, the one named like
- * the environment ("prod" for "production", "test" for "test") when there is one.
+ * The server a new resource goes to unless one is chosen. One-click services
+ * need Docker. Applications, Compose stacks and databases prefer the servers
+ * that publish domains: on an instance set up by the Kubernetes installer the
+ * Docker server only builds (it has no proxy), so they go to a cluster, the
+ * one named like the environment ("prod" for "production", "test" for "test")
+ * when there is one.
  */
 function defaultServer(servers: Server[], kind: Kind | null, environment: string): Server | undefined {
   const docker = servers.filter((s) => s.kind !== "kubernetes");
-  if (kind === "database" || kind === "service" || kind === "compose") return docker[0] ?? servers[0];
+  if (kind === "service") return docker[0] ?? servers[0];
   const clusters = servers.filter((s) => s.kind === "kubernetes");
   if (clusters.length && !docker.some((s) => s.proxy_enabled)) {
     const env = environment.toLowerCase();

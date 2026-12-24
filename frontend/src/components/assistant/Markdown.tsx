@@ -48,7 +48,7 @@ export function CopyIconButton({ value, label, className }: { value: string; lab
       title={title}
       aria-label={title}
       className={cn(
-        "flex size-6 shrink-0 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-2 hover:text-fg focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] focus-visible:outline-none",
+        "flex size-8 shrink-0 items-center justify-center rounded-md text-subtle transition-colors hover:bg-surface-2 hover:text-fg focus-visible:ring-[3px] focus-visible:ring-[var(--ring)] focus-visible:outline-none",
         className,
       )}
       onClick={async () => {
@@ -310,7 +310,7 @@ const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy;
 const ENTITY = /&(?:#(\d{1,7})|#[xX]([\da-fA-F]{1,6})|(lt|gt|amp|quot|apos|nbsp));/g;
 const NAMED_ENTITIES: Record<string, string> = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'", nbsp: " " };
 const LINK = "font-medium text-accent underline decoration-accent/40 underline-offset-2 transition-colors hover:decoration-accent";
-const CODE = "rounded-[4px] border border-border bg-surface-2 px-1 py-px font-mono text-[0.9em]";
+const CODE = "rounded-md border border-border bg-surface-2 px-1.5 py-px font-mono text-[0.88em]";
 
 /**
  * One inline text being parsed, with the positions after which a delimiter
@@ -584,14 +584,16 @@ function inline(s: string, links = true): ReactNode[] {
 
 // ---------- Rendering ----------
 
+// Code sits on the terminal background in both themes, so the block restates
+// the few tokens its header and copy button use.
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-surface-2/50">
-      <div className="flex h-7 items-center justify-between gap-2 border-b border-border pl-3 pr-0.5">
-        <span className="truncate font-mono text-2xs text-subtle">{lang}</span>
+    <div className="max-w-full overflow-hidden rounded-xl border border-border bg-log shadow-xs [--border:rgb(255_255_255/0.1)] [--fg-subtle:#8d9bb6] [--fg:#f2f5fb] [--surface-2:rgb(255_255_255/0.08)]">
+      <div className="flex h-9 items-center justify-between gap-2 border-b border-border pl-3.5 pr-0.5">
+        <span className="truncate font-mono text-2xs uppercase tracking-wider text-subtle">{lang}</span>
         <CopyIconButton value={code} label={t("Copy code")} />
       </div>
-      <pre className="overflow-x-auto px-3 py-2.5 font-mono text-[12px] leading-[1.65] text-fg">
+      <pre className="overflow-x-auto px-3.5 py-3 font-mono text-[12px] leading-[1.7] text-[#d4d4d8] [overflow-wrap:normal]">
         <code>{code}</code>
       </pre>
     </div>
@@ -600,7 +602,7 @@ function CodeBlock({ lang, code }: { lang: string; code: string }) {
 
 function TaskBox({ done }: { done: boolean }) {
   return (
-    <span className={cn("mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", done ? "border-inverse bg-inverse text-inverse-fg" : "border-border-strong bg-surface")}>
+    <span className={cn("mt-1 flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border", done ? "border-accent bg-accent text-accent-fg" : "border-border-strong bg-surface")}>
       {done && <Check className="size-2.5" strokeWidth={3} />}
     </span>
   );
@@ -614,7 +616,7 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
       case "paragraph":
         return <p key={i}>{inline(b.text)}</p>;
       case "heading": {
-        const cls = cn("font-semibold leading-snug tracking-[-0.01em] [&:not(:first-child)]:pt-1.5", b.level === 1 ? "text-[15px]" : b.level === 2 ? "text-[14px]" : "text-[13px]");
+        const cls = cn("font-semibold leading-snug tracking-[-0.01em] [&:not(:first-child)]:pt-2", b.level === 1 ? "text-base" : b.level === 2 ? "text-[15px]" : "text-sm sm:text-[13px]");
         return b.level <= 2 ? (
           <h3 key={i} className={cls}>
             {inline(b.text)}
@@ -631,7 +633,7 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
         return <hr key={i} className="border-border" />;
       case "quote":
         return (
-          <blockquote key={i} className="space-y-2 border-l-2 border-border-strong pl-3 text-muted">
+          <blockquote key={i} className="space-y-2 rounded-r-lg border-l-2 border-accent/50 bg-surface-2/60 py-2 pl-3 pr-3 text-muted">
             {renderBlocks(b.blocks)}
           </blockquote>
         );
@@ -643,23 +645,23 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
           </li>
         ));
         return b.ordered ? (
-          <ol key={i} start={b.start !== 1 ? b.start : undefined} className="list-decimal space-y-1 pl-5 marker:text-subtle">
+          <ol key={i} start={b.start !== 1 ? b.start : undefined} className="list-decimal space-y-1.5 pl-5 marker:font-medium marker:text-subtle">
             {items}
           </ol>
         ) : (
-          <ul key={i} className="list-disc space-y-1 pl-5 marker:text-faint [&_ul]:list-[circle]">
+          <ul key={i} className="list-disc space-y-1.5 pl-5 marker:text-faint [&_ul]:list-[circle]">
             {items}
           </ul>
         );
       }
       case "table":
         return (
-          <div key={i} className="overflow-x-auto rounded-lg border border-border [overflow-wrap:normal]">
-            <table className="min-w-full border-collapse text-[12.5px] leading-snug">
+          <div key={i} className="scroll-subtle max-w-full overflow-x-auto rounded-xl border border-border bg-surface shadow-xs [overflow-wrap:normal]">
+            <table className="tabular min-w-full border-collapse text-[12.5px] leading-snug">
               <thead className="bg-surface-2/70">
                 <tr>
                   {b.head.map((cell, k) => (
-                    <th key={k} className="px-2.5 py-1.5 text-left font-semibold" style={alignStyle(b.align[k])}>
+                    <th key={k} className="whitespace-nowrap px-3 py-2 text-left text-2xs font-semibold uppercase tracking-wider text-subtle" style={alignStyle(b.align[k])}>
                       {inline(cell)}
                     </th>
                   ))}
@@ -669,7 +671,7 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
                 {b.rows.map((row, k) => (
                   <tr key={k} className="border-t border-border">
                     {row.map((cell, l) => (
-                      <td key={l} className="px-2.5 py-1.5 align-top" style={alignStyle(b.align[l])}>
+                      <td key={l} className="min-w-20 px-3 py-2 align-top" style={alignStyle(b.align[l])}>
                         {inline(cell)}
                       </td>
                     ))}
@@ -686,5 +688,5 @@ function renderBlocks(blocks: Block[]): ReactNode[] {
 /** Renders Markdown text (complete or still streaming) as React elements. */
 export const Markdown = memo(function Markdown({ text, className }: { text: string; className?: string }) {
   const blocks = parseBlocks(text.replace(/\r\n?/g, "\n").split("\n"));
-  return <div className={cn("min-w-0 space-y-2.5 text-[13px] leading-relaxed text-fg [overflow-wrap:anywhere]", className)}>{renderBlocks(blocks)}</div>;
+  return <div className={cn("min-w-0 space-y-3 text-sm leading-[1.65] text-fg [overflow-wrap:anywhere] sm:text-[13px]", className)}>{renderBlocks(blocks)}</div>;
 });
