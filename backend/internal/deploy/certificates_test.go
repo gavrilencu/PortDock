@@ -1,6 +1,7 @@
 package deploy
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,11 +10,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"io"
 	"math/big"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/portdock/portdock/internal/executor"
 	"github.com/portdock/portdock/internal/proxy"
 	"github.com/portdock/portdock/internal/store"
 )
@@ -102,6 +105,67 @@ func TestACMEParseStatusAndRemove(t *testing.T) {
 	left, _ := ParseACME(out)
 	if len(left) != 1 || left[0].Main != "shop.example.com" || !strings.Contains(string(out), `"Email": "ops@example.com"`) {
 		t.Fatalf("remaining: %+v\n%s", left, out)
+	}
+}
+
+// scriptedHost answers `cat` with the stored acme.json and records the rest.
+type scriptedHost struct {
+	acme    string
+	written string
+	cmds    []string
+}
+
+func (h *scriptedHost) Run(_ context.Context, cmd string, o executor.RunOpts) error {
+	switch {
+	case strings.HasPrefix(cmd, "cat "):
+		_, _ = io.WriteString(o.Stdout, h.acme)
+	case o.Stdin != nil:
+		b, _ := io.ReadAll(o.Stdin)
+		h.written = string(b)
+		h.cmds = append(h.cmds, "write")
+	default:
+		h.cmds = append(h.cmds, cmd)
+	}
+	return nil
+}
+func (*scriptedHost) PTY(context.Context, string, int, int) (executor.Session, error) {
+	return nil, nil
+}
+func (*scriptedHost) Close() error { return nil }
+
+// A domain without a certificate has nothing to remove from acme.json — which
+// is empty until the proxy stores its first certificate. Renewing it restarts
+// the proxy, so it asks for the certificate again, and leaves the file alone.
+func TestForceRenewWithoutCertificate(t *testing.T) {
+	e := &Engine{}
+	e.cfg.DataDir = "/data/portdock"
+	other := string(acmeDoc(t, map[string][]c{"letsencrypt": {{"shop.example.com", nil, time.Now().Add(60 * 24 * time.Hour)}}}))
+	for name, acme := range map[string]string{"empty file": "", "blank file": "\n", "other certificates": other} {
+		h := &scriptedHost{acme: acme}
+		if err := e.ForceRenew(context.Background(), h, []string{"new.example.com"}); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(h.cmds) != 1 || !strings.HasPrefix(h.cmds[0], "docker restart ") || !strings.HasSuffix(h.cmds[0], proxy.ContainerName) {
+			t.Errorf("%s: want one proxy restart, got %q", name, h.cmds)
+		}
+	}
+	if out, removed, err := RemoveFromACME(nil, []string{"new.example.com"}); err != nil || removed != 0 || len(out) != 0 {
+		t.Errorf("empty document: %q %d %v", out, removed, err)
+	}
+	if _, _, err := RemoveFromACME([]byte(`{"letsencrypt": {`), []string{"new.example.com"}); err == nil {
+		t.Error("a damaged acme.json must be reported, not rewritten")
+	}
+
+	// A host that has a certificate: stop, rewrite without it, start.
+	h := &scriptedHost{acme: other}
+	if err := e.ForceRenew(context.Background(), h, []string{"shop.example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.cmds) != 3 || !strings.HasPrefix(h.cmds[0], "docker stop ") || h.cmds[1] != "write" || !strings.HasPrefix(h.cmds[2], "docker start ") {
+		t.Fatalf("commands: %q", h.cmds)
+	}
+	if left, err := ParseACME([]byte(h.written)); err != nil || len(left) != 0 || !strings.Contains(h.written, "ops@example.com") {
+		t.Fatalf("rewritten acme.json: %v %v\n%s", left, err, h.written)
 	}
 }
 
